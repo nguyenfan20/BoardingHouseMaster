@@ -37,9 +37,11 @@ element earns its place. Less decoration, more hierarchy through space, scale, a
   background shifts (`bg-neutral-50` vs `bg-white`) to separate sections. Borders are a
   last resort — when you do need one, use a single `border-neutral-200` line; no double
   borders, no stacked shadows.
-- **Restrained shadows.** `shadow-sm` only when something genuinely floats above the
-  surface (modal, dropdown, floating action button). Dashboard cards on a light background
-  need nothing heavier than a `border-neutral-200`. Shadow is depth, not decoration.
+- **Restrained shadows — one rule (decided 2026-11-30, issue #7).** Anything that sits *in
+  the page flow* (cards, lists, tables, form sections, stat tiles) gets `border-neutral-200`
+  and **no shadow**, not even on hover. `shadow-sm` is reserved for layers that *float above*
+  the page: dialog, toast, dropdown/tooltip, mobile drawer, fixed bottom nav. The only other
+  exception is the clay hero recipe in §2. Shadow is depth, not decoration.
 - **Precise type scale.** This is a data-heavy admin tool, not a marketing site:
   - Body / table / form labels: `text-sm` (14 px)
   - Prose paragraphs: `text-base`
@@ -50,9 +52,12 @@ element earns its place. Less decoration, more hierarchy through space, scale, a
   it for the primary action, active nav state, and key metric numbers. Everything else stays
   neutral so the green actually draws the eye. Avoid green-tinting every icon/label; that
   collapses the hierarchy it's meant to create.
-- **Consistent radius.** `rounded-xl` (12 px) as the default across cards, inputs, and
-  buttons. Use `rounded-2xl` or `rounded-3xl` only for clay-style hero blobs and large
-  decorative shapes (see §2). Never mix radii arbitrarily per component.
+- **Consistent radius — one default (decided 2026-11-30, issue #7).** `rounded-xl` (12 px)
+  for *everything rectangular*: cards, list rows, table wrappers, inputs, selects, buttons,
+  dialogs, toasts, icon buttons. `rounded-full` only for pills (badges, chips, avatars, dots).
+  `rounded-2xl`/`rounded-3xl` only for clay hero blobs and login/register hero cards (§2).
+  No `rounded-lg`/`rounded-md` in new code. The constants live in `components/ui/styles.ts`
+  (`RADIUS`, `FOCUS_RING`, `FIELD`) — import them instead of retyping class strings.
 - **Micro-motion, not animation theatre.** Transitions are `duration-150 ease-out` for
   state changes (hover, focus). Reserve `duration-300` for layout-level transitions
   (sidebar open/close, modal enter). No infinite looping animations on functional UI.
@@ -241,6 +246,21 @@ unstyled one because it looks broken instead of unstyled:
 | **empty** | Illustration (§4) + one-sentence explanation + primary action where relevant |
 | **error** (forms) | Red border + inline message under the field; red (`error-600`) must never read as green |
 
-`references/components.md` has full markup for buttons, inputs, badges, the table→card
-pattern, and the empty-state pattern described above — start from those instead of writing
-a shadcn variant from scratch.
+**Use the shared components in `components/ui/` before writing markup by hand** — they
+already cover every state above:
+
+| Need | Component |
+|---|---|
+| Button (primary / secondary / ghost / danger) | `Button` |
+| Text/number field, select, checkbox | `Input`, `Select`, `Checkbox` (all take `label`, `hint`, `error`) |
+| Money (`150.000 đ`, sends an integer in FormData) | `MoneyInput` — never a bare `type="number"` for đồng |
+| Content surface / section title | `Card`, `CardHeader` |
+| Page title + description + main action + back link | `PageHeader` |
+| List of records (cards < md, `<table>` ≥ md) | `DataList` |
+| Status pill | `StatusBadge` (default Vietnamese labels in `STATUS_LABEL_VI`) |
+| Confirm a hard-to-undo action | `ConfirmDialog` (`tone="danger"` for destructive) |
+| "Đã lưu" / error / "Hoàn tác" feedback | `useToast().toast({ message, tone, action })` — not a static text line next to the button |
+| Loading / empty | `Skeleton` + `LoadingRegion`, `EmptyState` |
+
+`references/components.md` still has the raw markup these are built from, plus the
+illustration and print patterns.

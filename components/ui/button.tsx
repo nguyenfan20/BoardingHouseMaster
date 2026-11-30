@@ -1,8 +1,9 @@
 // Style: .claude/skills/ui-design/references/components.md § Button
 import { forwardRef } from "react";
 import { cn } from "@/lib/utils";
+import { FOCUS_RING } from "./styles";
 
-type Variant = "primary" | "secondary" | "ghost";
+type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 const VARIANT_CLASSES: Record<Variant, string> = {
   primary:
@@ -10,6 +11,8 @@ const VARIANT_CLASSES: Record<Variant, string> = {
   secondary:
     "border border-neutral-200 bg-white text-neutral-900 hover:bg-neutral-50 active:bg-neutral-100",
   ghost: "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900",
+  // Hành động phá huỷ (Từ chối, Thu hồi...) — luôn đi kèm ConfirmDialog.
+  danger: "bg-error-600 text-white hover:bg-error-700 active:bg-error-700 disabled:hover:bg-error-600",
 };
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -24,8 +27,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         disabled={disabled || isLoading}
         className={cn(
-          "inline-flex min-w-[6rem] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2",
+          "inline-flex min-w-[6rem] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition-colors duration-150 ease-out",
+          FOCUS_RING,
           "disabled:cursor-not-allowed disabled:opacity-50",
           VARIANT_CLASSES[variant],
           className

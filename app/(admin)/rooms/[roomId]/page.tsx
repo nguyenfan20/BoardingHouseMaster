@@ -1,6 +1,9 @@
 import { notFound } from "next/navigation";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { formatDateTimeLabel } from "@/lib/utils";
+import { Card, CardHeader } from "@/components/ui/card";
+import { DataList } from "@/components/ui/data-list";
+import { PageHeader } from "@/components/ui/page-header";
 import type { WaterCalcType } from "@/types";
 import { InviteManager } from "./invite-manager";
 import { GenerateInvoiceSection } from "./generate-invoice-section";
@@ -78,112 +81,78 @@ export default async function RoomDetailPage({ params }: { params: Promise<{ roo
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-neutral-900">{room.name}</h1>
-        <p className="mt-1 text-sm text-neutral-600">
-          {room.num_occupants} người · {room.base_price.toLocaleString("vi-VN")} đ/tháng
-        </p>
-      </div>
+      <PageHeader
+        back={{ href: "/rooms", label: "Danh sách phòng" }}
+        title={room.name}
+        description={`${room.num_occupants} người · ${room.base_price.toLocaleString("vi-VN")} đ/tháng`}
+      />
 
-      <section className="rounded-lg border border-neutral-200 bg-white p-6">
-        <h2 className="text-base font-semibold text-neutral-900">Chỉ số điện / nước</h2>
-        <p className="mt-1 text-sm text-neutral-600">
-          Admin luôn nhập/sửa được chỉ số ở đây, kể cả khi phòng KHÔNG bật “Cho phép tenant tự nhập
-          chỉ số”. Phải có chỉ số của tháng trước khi tạo hóa đơn.
-          {config?.allow_tenant_meter_input
-            ? " Phòng này đang cho tenant tự nhập, nên số ở đây có thể do tenant khai."
-            : " Phòng này đang tắt quyền tự nhập của tenant."}
-        </p>
-        <div className="mt-4">
-          <MeterReadingSection
-            roomId={roomId}
-            billingDay={config?.billing_day ?? 1}
-            hasDualMeter={config?.has_dual_meter ?? false}
-            waterCalcType={(config?.water_calc_type ?? "per_person") as WaterCalcType}
-            meterReadings={meterReadings ?? []}
-            waterReadings={waterReadings ?? []}
-          />
+      <Card as="section">
+        <CardHeader
+          title="Chỉ số điện / nước"
+          description={
+            <>
+              Admin luôn nhập/sửa được chỉ số ở đây, kể cả khi phòng KHÔNG bật “Cho phép tenant tự nhập
+              chỉ số”. Phải có chỉ số của tháng trước khi tạo hóa đơn.
+              {config?.allow_tenant_meter_input
+                ? " Phòng này đang cho tenant tự nhập, nên số ở đây có thể do tenant khai."
+                : " Phòng này đang tắt quyền tự nhập của tenant."}
+            </>
+          }
+        />
+        <MeterReadingSection
+          roomId={roomId}
+          billingDay={config?.billing_day ?? 1}
+          hasDualMeter={config?.has_dual_meter ?? false}
+          waterCalcType={(config?.water_calc_type ?? "per_person") as WaterCalcType}
+          meterReadings={meterReadings ?? []}
+          waterReadings={waterReadings ?? []}
+        />
+      </Card>
+
+      <Card as="section">
+        <CardHeader
+          title="Hóa đơn"
+          description="Cần có đủ chỉ số điện (và nước nếu tính theo khối) của tháng trước khi tạo. Phụ phí phát sinh nếu được duyệt sau khi hóa đơn đã thanh toán sẽ tự động chuyển sang hóa đơn tháng tiếp theo."
+        />
+        <GenerateInvoiceSection roomId={roomId} billingDay={config?.billing_day ?? 1} invoices={invoices ?? []} />
+      </Card>
+
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-base font-semibold text-neutral-900">Tài khoản đã đăng ký</h2>
+          <p className="mt-1 text-sm text-neutral-600">
+            Các tài khoản tenant đang gắn với phòng này (đăng ký qua link mời). Một phòng có thể có
+            nhiều tài khoản.
+          </p>
         </div>
-      </section>
-
-      <section className="rounded-lg border border-neutral-200 bg-white p-6">
-        <h2 className="text-base font-semibold text-neutral-900">Hóa đơn</h2>
-        <p className="mt-1 text-sm text-neutral-600">
-          Cần có đủ chỉ số điện (và nước nếu tính theo khối) của tháng trước khi tạo. Phụ phí phát sinh nếu được duyệt sau khi hóa đơn đã thanh toán sẽ tự động chuyển sang hóa đơn tháng tiếp theo.
-        </p>
-        <div className="mt-4">
-          <GenerateInvoiceSection
-            roomId={roomId}
-            billingDay={config?.billing_day ?? 1}
-            invoices={invoices ?? []}
-          />
-        </div>
-      </section>
-
-      <section className="rounded-lg border border-neutral-200 bg-white p-6">
-        <h2 className="text-base font-semibold text-neutral-900">Tài khoản đã đăng ký</h2>
-        <p className="mt-1 text-sm text-neutral-600">
-          Các tài khoản tenant đang gắn với phòng này (đăng ký qua link mời). Một phòng có thể có
-          nhiều tài khoản.
-        </p>
 
         {!accounts || accounts.length === 0 ? (
-          <p className="mt-4 text-sm text-neutral-500">
-            Chưa có tài khoản nào — tạo link đăng ký ở mục bên dưới.
-          </p>
+          <Card>
+            <p className="text-sm text-neutral-500">Chưa có tài khoản nào — tạo link đăng ký ở mục bên dưới.</p>
+          </Card>
         ) : (
-          <>
-            {/* mobile: cards */}
-            <ul className="mt-4 space-y-3 md:hidden">
-              {accounts.map((acc) => (
-                <li key={acc.id} className="rounded-xl border border-neutral-200 p-4">
-                  <p className="font-medium text-neutral-900">{acc.full_name ?? "Chưa đặt tên"}</p>
-                  <dl className="mt-2 grid grid-cols-2 gap-1 text-sm text-neutral-600">
-                    <dt>Email</dt>
-                    <dd className="break-all text-right">{emailById.get(acc.id) ?? "—"}</dd>
-                    <dt>Điện thoại</dt>
-                    <dd className="text-right">{acc.phone ?? "—"}</dd>
-                    <dt>Đăng ký lúc</dt>
-                    <dd className="text-right">{formatDateTimeLabel(acc.created_at)}</dd>
-                  </dl>
-                </li>
-              ))}
-            </ul>
-
-            {/* md+: table */}
-            <table className="mt-4 hidden w-full text-left text-sm md:table">
-              <thead>
-                <tr className="border-b border-neutral-200 text-neutral-600">
-                  <th className="py-2 font-medium">Họ tên</th>
-                  <th className="py-2 font-medium">Email</th>
-                  <th className="py-2 font-medium">Điện thoại</th>
-                  <th className="py-2 font-medium">Đăng ký lúc</th>
-                </tr>
-              </thead>
-              <tbody>
-                {accounts.map((acc) => (
-                  <tr key={acc.id} className="border-b border-neutral-100 last:border-0">
-                    <td className="py-3 font-medium text-neutral-900">{acc.full_name ?? "Chưa đặt tên"}</td>
-                    <td className="py-3 text-neutral-600">{emailById.get(acc.id) ?? "—"}</td>
-                    <td className="py-3 text-neutral-600">{acc.phone ?? "—"}</td>
-                    <td className="py-3 text-neutral-600">{formatDateTimeLabel(acc.created_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
+          <DataList
+            caption="Tài khoản tenant của phòng"
+            rows={accounts}
+            getKey={(acc) => acc.id}
+            columns={[
+              { header: "Họ tên", cell: (acc) => acc.full_name ?? "Chưa đặt tên" },
+              { header: "Email", cell: (acc) => <span className="break-all">{emailById.get(acc.id) ?? "—"}</span> },
+              { header: "Điện thoại", cell: (acc) => acc.phone ?? "—" },
+              { header: "Đăng ký lúc", cell: (acc) => formatDateTimeLabel(acc.created_at) },
+            ]}
+          />
         )}
       </section>
 
-      <section className="rounded-lg border border-neutral-200 bg-white p-6">
-        <h2 className="text-base font-semibold text-neutral-900">Link đăng ký tài khoản cho tenant</h2>
-        <p className="mt-1 text-sm text-neutral-600">
-          Tạo link để tenant tự đăng ký email/mật khẩu — mỗi link dùng được 1 lần và hết hạn sau 7 ngày.
-        </p>
-        <div className="mt-4">
-          <InviteManager roomId={roomId} initialInvites={invites ?? []} />
-        </div>
-      </section>
+      <Card as="section">
+        <CardHeader
+          title="Link đăng ký tài khoản cho tenant"
+          description="Tạo link để tenant tự đăng ký email/mật khẩu — mỗi link dùng được 1 lần và hết hạn sau 7 ngày."
+        />
+        <InviteManager roomId={roomId} initialInvites={invites ?? []} />
+      </Card>
     </div>
   );
 }

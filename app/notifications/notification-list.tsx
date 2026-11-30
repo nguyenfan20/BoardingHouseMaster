@@ -35,7 +35,7 @@ export function NotificationList({ notifications }: { notifications: Notificatio
             type="button"
             disabled={isPending}
             onClick={() => startTransition(() => void markAllNotificationsRead())}
-            className="rounded-lg px-2 py-1 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-50 disabled:opacity-50"
+            className="rounded-xl px-2 py-1 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
           >
             Đánh dấu tất cả đã đọc
           </button>
@@ -49,7 +49,7 @@ export function NotificationList({ notifications }: { notifications: Notificatio
               type="button"
               onClick={() => handleOpen(item)}
               disabled={isPending}
-              className={`w-full rounded-xl border px-4 py-3 text-left transition-colors disabled:opacity-60 ${
+              className={`w-full rounded-xl border px-4 py-3 text-left transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 ${
                 item.is_read
                   ? "border-neutral-200 bg-white hover:bg-neutral-50"
                   : "border-brand-200 bg-brand-50/70 hover:bg-brand-50"

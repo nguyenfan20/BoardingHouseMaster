@@ -19,6 +19,22 @@ Format mỗi entry:
 
 ---
 
+## 2026-11-30 — Bộ component dùng chung + chốt radius/shadow (issue #7)
+
+- `components/ui/` thêm: `Select`, `Checkbox`, `MoneyInput` (hiện `150.000 đ`, gửi số nguyên qua `<input type="hidden" name>`, giữ vị trí con trỏ khi gõ giữa chuỗi), `Card`/`CardHeader`, `PageHeader` (tiêu đề, mô tả, hành động chính, link quay lại), `ConfirmDialog` (`<dialog>` native + `showModal()` → focus trap/Esc sẵn), `Toast` (`ToastProvider` ở `app/layout.tsx`, `useToast().toast({ message, tone, action })`), `DataList` (thẻ < md, `<table>` ≥ md, server-safe), `StatusBadge` (thay `Badge`, nhãn VN mặc định trong `STATUS_LABEL_VI`, thêm trạng thái `declared`). `Field` + `styles.ts` (`RADIUS`, `FOCUS_RING`, `FIELD`) để mọi control cùng class.
+- `lib/money.ts` (+ test): `formatMoneyInput`, `parseMoneyInput`, `caretAfterFormat`.
+- `Button` thêm variant `danger`.
+- **Chốt radius**: `rounded-xl` cho mọi thứ hình chữ nhật (card, hàng danh sách, ô nhập, nút, dialog, toast); `rounded-full` cho pill; `rounded-2xl/3xl` chỉ cho clay hero. Đã thay hết `rounded-lg` trong `app/` + `components/`.
+- **Chốt shadow**: card/danh sách/bảng trong luồng trang chỉ có viền, không shadow (kể cả hover); `shadow-sm` chỉ cho lớp nổi (dialog, toast, tooltip, drawer, bottom nav) + login hero. Đã bỏ `shadow-sm` khỏi các card tenant/dashboard.
+- Áp dụng: Phòng (danh sách + form tạo + chi tiết phòng), Hóa đơn admin, Cấu hình tính tiền, Duyệt phụ phí. Xác nhận bằng `ConfirmDialog` cho Thu hồi link, Từ chối phụ phí, Xác nhận đã thanh toán. Dòng "Đã lưu…" cố định → toast.
+- `focus-visible:ring` thêm cho `SignOutButton`, nút xoá dòng phí, chip gợi ý phí, nút huỷ gửi xe, nút trong danh sách thông báo, link điều hướng admin/tenant, chuông thông báo.
+- Cập nhật skill ui-design: §1 (radius, shadow), §7 (bảng "cần gì → dùng component nào"), `components.md`, comment `borderRadius` trong `palette.md`.
+
+**Vì sao:** class card/tiêu đề/bảng viết tay lặp ở từng trang nên lệch nhau (39 `rounded-lg` vs 29 `rounded-xl`, card lúc có shadow lúc không); ô tiền hiện "150000"; hành động khó hoàn tác không có xác nhận. Chưa gắn "Hoàn tác" vào hành động nào — `Toast` đã hỗ trợ `action`, sẽ dùng ở #12 (xác nhận đã thu + hoàn tác).
+**File liên quan:** `components/ui/*`, `lib/money.ts`, `lib/__tests__/money.test.ts`, `app/layout.tsx`, `app/(admin)/{rooms,room-invoices,billing-config,extra-fees-review}/**`, `components/{sign-out-button,admin-nav,tenant-nav,notification-bell,admin-mobile-menu}.tsx`, `.claude/skills/ui-design/**`.
+
+---
+
 ## 2026-11-30 — loading/error/not-found cho admin, tenant, thông báo (issue #6)
 
 - `app/(admin)/loading.tsx`, `app/(tenant)/loading.tsx`: skeleton theo bố cục trang (thẻ số/danh sách card), hiện bên trong shell. `app/notifications/loading.tsx` dùng lại skeleton tenant.

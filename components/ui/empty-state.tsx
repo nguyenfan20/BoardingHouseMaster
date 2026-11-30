@@ -11,7 +11,7 @@ export function EmptyState({
   illustration: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-neutral-200 py-16 text-center">
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-neutral-200 py-16 text-center">
       <div className="mb-6 w-full max-w-[240px]">{illustration}</div>
       <h3 className="text-base font-semibold text-neutral-900">{title}</h3>
       <p className="mt-1 max-w-sm text-sm text-neutral-600">{description}</p>

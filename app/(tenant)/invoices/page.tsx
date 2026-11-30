@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/auth";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/badge";
 import { NoInvoicesIllustration } from "@/components/illustrations";
 import { formatMonthLabel } from "@/lib/utils";
 import { StatCard, MiniBarChart } from "@/components/tenant-dashboard-charts";
@@ -238,7 +238,7 @@ function InvoiceRow({
     <li>
       <Link
         href={`/invoices/${invoice.id}`}
-        className={`group flex items-center justify-between gap-3 rounded-xl border p-4 transition-all hover:shadow-sm active:bg-neutral-50 ${
+        className={`group flex items-center justify-between gap-3 rounded-xl border p-4 transition-colors duration-150 ease-out active:bg-neutral-50 ${
           highlight
             ? "border-warning-600/30 bg-warning-50/50 hover:border-warning-600/50"
             : "border-neutral-200 bg-white hover:border-brand-300"
@@ -253,9 +253,9 @@ function InvoiceRow({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Badge status={isPaid ? "paid" : "unpaid"}>
+          <StatusBadge status={isPaid ? "paid" : "unpaid"}>
             {isPaid ? "Đã thanh toán" : "Chưa thanh toán"}
-          </Badge>
+          </StatusBadge>
           <svg
             className="h-4 w-4 text-neutral-400 transition-transform group-hover:translate-x-0.5"
             viewBox="0 0 24 24"

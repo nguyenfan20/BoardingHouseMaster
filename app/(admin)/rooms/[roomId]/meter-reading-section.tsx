@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { formatMonthLabel } from "@/lib/utils";
 import { billingMonthFor } from "@/lib/billing/billing-cycle";
 import { previousNewIndex } from "@/lib/billing/meter-reading";
@@ -32,7 +33,7 @@ export function MeterReadingSection({
   const [monthInput, setMonthInput] = useState(() => billingMonthFor(billingDay).slice(0, 7));
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const { toast } = useToast();
 
   const month = `${monthInput}-01`;
   const forMonth = (type: MeterReading["meter_type"]) =>
@@ -51,7 +52,6 @@ export function MeterReadingSection({
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    setSaved(false);
     const fd = new FormData(e.currentTarget);
 
     setIsPending(true);
@@ -71,7 +71,7 @@ export function MeterReadingSection({
         if (!rw.success) return setError(rw.error ?? "Có lỗi xảy ra.");
       }
 
-      setSaved(true);
+      toast({ message: `Đã lưu chỉ số tháng ${formatMonthLabel(month)}.` });
     } finally {
       setIsPending(false);
     }
@@ -86,7 +86,6 @@ export function MeterReadingSection({
         value={monthInput}
         onChange={(e) => {
           setMonthInput(e.target.value);
-          setSaved(false);
           setError(null);
         }}
         className="sm:w-48"
@@ -126,7 +125,6 @@ export function MeterReadingSection({
         )}
 
         {error && <p className="text-sm text-error-600">{error}</p>}
-        {saved && <p className="text-sm text-brand-700">Đã lưu chỉ số tháng {formatMonthLabel(month)}.</p>}
 
         <Button type="submit" isLoading={isPending} className="w-full sm:w-auto">
           Lưu chỉ số

@@ -43,7 +43,7 @@ export default async function RegisterPage({
       <p className="mt-1 text-center text-sm text-neutral-600">
         Tài khoản sẽ được gán cho <span className="font-medium text-neutral-900">{result.roomName}</span>
       </p>
-      <div className="mt-6 rounded-lg border border-neutral-200 bg-white p-6">
+      <div className="mt-6 rounded-xl border border-neutral-200 bg-white p-6">
         <RegisterForm token={token} />
       </div>
     </div>

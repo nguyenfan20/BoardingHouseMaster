@@ -2,6 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { MoneyInput } from "@/components/ui/money-input";
+import { StatusBadge } from "@/components/ui/badge";
+import { useToast } from "@/components/ui/toast";
 import { formatMonthLabel } from "@/lib/utils";
 import type { Database } from "@/types/database";
 import { reviewExtraFee } from "./actions";
@@ -10,31 +15,39 @@ type ExtraFee = Database["public"]["Tables"]["extra_fees"]["Row"];
 
 export function ReviewList({ fees, roomNameById }: { fees: ExtraFee[]; roomNameById: Record<string, string> }) {
   const [items, setItems] = useState(fees);
-  const [amounts, setAmounts] = useState<Record<string, number | "">>(() => {
-    const init: Record<string, number | ""> = {};
+  const [amounts, setAmounts] = useState<Record<string, number | null>>(() => {
+    const init: Record<string, number | null> = {};
     fees.forEach((f) => {
-      init[f.id] = f.amount != null ? f.amount : "";
+      init[f.id] = f.amount ?? null;
     });
     return init;
   });
   const [isPending, startTransition] = useTransition();
   const [processingId, setProcessingId] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // Phụ phí đang chờ xác nhận "Từ chối" trong ConfirmDialog (null = dialog đóng).
+  const [rejecting, setRejecting] = useState<ExtraFee | null>(null);
+  const { toast } = useToast();
 
-  function handleDecision(feeId: string, decision: "approved" | "rejected") {
-    setErrorMsg(null);
-    const amountVal = amounts[feeId];
+  function handleDecision(fee: ExtraFee, decision: "approved" | "rejected") {
+    const amountVal = amounts[fee.id];
     const numericAmount = typeof amountVal === "number" && amountVal >= 0 ? amountVal : undefined;
 
-    setProcessingId(feeId);
+    setProcessingId(fee.id);
     startTransition(async () => {
       try {
-        await reviewExtraFee(feeId, decision, numericAmount);
-        setItems((prev) => prev.filter((f) => f.id !== feeId));
+        await reviewExtraFee(fee.id, decision, numericAmount);
+        setItems((prev) => prev.filter((f) => f.id !== fee.id));
+        toast({
+          message:
+            decision === "approved"
+              ? `Đã duyệt "${fee.fee_name}"${numericAmount !== undefined ? ` · ${numericAmount.toLocaleString("vi-VN")} đ` : ""}.`
+              : `Đã từ chối "${fee.fee_name}".`,
+        });
       } catch (err: unknown) {
-        setErrorMsg(err instanceof Error ? err.message : "Có lỗi xảy ra.");
+        toast({ message: err instanceof Error ? err.message : "Có lỗi xảy ra.", tone: "error" });
       } finally {
         setProcessingId(null);
+        setRejecting(null);
       }
     });
   }
@@ -44,81 +57,76 @@ export function ReviewList({ fees, roomNameById }: { fees: ExtraFee[]; roomNameB
   }
 
   return (
-    <div className="space-y-3">
-      {errorMsg && <p className="text-sm text-error-600">{errorMsg}</p>}
+    <>
       <ul className="space-y-3">
-        {items.map((fee) => {
-          const isDeclared = fee.status === "declared";
-          return (
-            <li key={fee.id} className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <p className="font-semibold text-neutral-900">{fee.fee_name}</p>
-                    <span
-                      className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${
-                        isDeclared
-                          ? "bg-brand-50 text-brand-700 border border-brand-200"
-                          : "bg-warning-50 text-warning-700 border border-warning-200"
-                      }`}
-                    >
-                      {isDeclared ? "Tenant khai báo" : "Chờ duyệt"}
-                    </span>
-                  </div>
-                  <p className="text-sm text-neutral-600">
-                    <span className="font-medium text-neutral-800">{roomNameById[fee.room_id] ?? "Phòng"}</span> · tháng{" "}
-                    {formatMonthLabel(fee.month)}
-                  </p>
-                  {fee.note && <p className="text-sm text-neutral-600 italic">Ghi chú: {fee.note}</p>}
+        {items.map((fee) => (
+          <Card as="li" key={fee.id} className="sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-semibold text-neutral-900">{fee.fee_name}</p>
+                  <StatusBadge status={fee.status === "declared" ? "declared" : "pending"} />
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <div className="relative w-36 sm:w-44">
-                    <input
-                      type="number"
-                      min={0}
-                      step={1000}
-                      placeholder="Nhập số tiền..."
-                      value={amounts[fee.id] ?? ""}
-                      onChange={(e) =>
-                        setAmounts((prev) => ({
-                          ...prev,
-                          [fee.id]: e.target.value === "" ? "" : Number(e.target.value),
-                        }))
-                      }
-                      className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-1.5 pr-7 text-sm font-medium text-neutral-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                    />
-                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-neutral-400">
-                      đ
-                    </span>
-                  </div>
-                </div>
+                <p className="text-sm text-neutral-600">
+                  <span className="font-medium text-neutral-800">{roomNameById[fee.room_id] ?? "Phòng"}</span> · tháng{" "}
+                  {formatMonthLabel(fee.month)}
+                </p>
+                {fee.note && <p className="text-sm italic text-neutral-600">Ghi chú: {fee.note}</p>}
               </div>
 
-              <div className="mt-4 flex items-center justify-end gap-2 border-t border-neutral-100 pt-3">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => handleDecision(fee.id, "rejected")}
-                  disabled={isPending}
-                  className="text-xs text-error-600 hover:bg-error-50 hover:border-error-200"
-                >
-                  Từ chối
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => handleDecision(fee.id, "approved")}
-                  disabled={isPending}
-                  isLoading={isPending && processingId === fee.id}
-                  className="text-xs"
-                >
-                  Duyệt & Lưu số tiền
-                </Button>
+              <div className="w-36 sm:w-44">
+                <MoneyInput
+                  id={`amount-${fee.id}`}
+                  aria-label={`Số tiền ${fee.fee_name}`}
+                  placeholder="Nhập số tiền"
+                  value={amounts[fee.id] ?? null}
+                  onValueChange={(v) => setAmounts((prev) => ({ ...prev, [fee.id]: v }))}
+                />
               </div>
-            </li>
-          );
-        })}
+            </div>
+
+            <div className="mt-4 flex items-center justify-end gap-2 border-t border-neutral-100 pt-3">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setRejecting(fee)}
+                disabled={isPending}
+                className="text-xs text-error-600 hover:border-error-200 hover:bg-error-50"
+              >
+                Từ chối
+              </Button>
+              <Button
+                type="button"
+                onClick={() => handleDecision(fee, "approved")}
+                disabled={isPending}
+                isLoading={isPending && processingId === fee.id && rejecting === null}
+                className="text-xs"
+              >
+                Duyệt & Lưu số tiền
+              </Button>
+            </div>
+          </Card>
+        ))}
       </ul>
-    </div>
+
+      <ConfirmDialog
+        open={rejecting !== null}
+        title="Từ chối phụ phí?"
+        description={
+          rejecting && (
+            <>
+              “{rejecting.fee_name}” của {roomNameById[rejecting.room_id] ?? "phòng"} (tháng{" "}
+              {formatMonthLabel(rejecting.month)}) sẽ không được tính vào hóa đơn. Tenant sẽ nhận thông báo bị
+              từ chối.
+            </>
+          )
+        }
+        confirmLabel="Từ chối"
+        tone="danger"
+        isLoading={isPending && rejecting !== null}
+        onConfirm={() => rejecting && handleDecision(rejecting, "rejected")}
+        onCancel={() => setRejecting(null)}
+      />
+    </>
   );
 }

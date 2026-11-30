@@ -1,4 +1,4 @@
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/badge";
 import { formatMonthLabel } from "@/lib/utils";
 import type { InvoiceBreakdown } from "@/lib/billing/types";
 
@@ -41,7 +41,7 @@ export function InvoiceCard({
           <h2 className="mt-1 text-xl font-semibold text-neutral-900">{roomName ?? "—"}</h2>
           <p className="mt-0.5 text-sm text-neutral-600">Tháng {formatMonthLabel(invoice.month)}</p>
         </div>
-        <Badge status={invoice.status as "paid" | "unpaid"}>{invoice.status === "paid" ? "Đã thanh toán" : "Chưa thanh toán"}</Badge>
+        <StatusBadge status={invoice.status as "paid" | "unpaid"}>{invoice.status === "paid" ? "Đã thanh toán" : "Chưa thanh toán"}</StatusBadge>
       </div>
 
       <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_auto]">
@@ -66,9 +66,9 @@ export function InvoiceCard({
         </dl>
 
         {invoice.qr_url && invoice.status === "unpaid" && (
-          <div className="flex flex-col items-center gap-2 rounded-lg bg-neutral-50 p-4 print:bg-white lg:w-56">
+          <div className="flex flex-col items-center gap-2 rounded-xl bg-neutral-50 p-4 print:bg-white lg:w-56">
             {/* eslint-disable-next-line @next/next/no-img-element -- ảnh QR động từ VietQR, không phù hợp next/image */}
-            <img src={invoice.qr_url} alt="Mã QR chuyển khoản" className="h-44 w-44 rounded-lg border border-neutral-200 bg-white" />
+            <img src={invoice.qr_url} alt="Mã QR chuyển khoản" className="h-44 w-44 rounded-xl border border-neutral-200 bg-white" />
             <p className="text-center text-xs text-neutral-600">Quét mã QR để chuyển khoản</p>
           </div>
         )}

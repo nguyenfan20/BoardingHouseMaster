@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
+import { FOCUS_RING } from "@/components/ui/styles";
+import { cn } from "@/lib/utils";
 import { NoRoomsIllustration } from "@/components/illustrations";
 
 export const dynamic = "force-dynamic";
@@ -19,10 +23,7 @@ export default async function AdminBillingConfigPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-neutral-900">Cấu hình tính tiền</h1>
-        <p className="mt-1 text-sm text-neutral-600">Đơn giá điện/nước áp dụng riêng cho từng phòng.</p>
-      </div>
+      <PageHeader title="Cấu hình tính tiền" description="Đơn giá điện/nước áp dụng riêng cho từng phòng." />
 
       {!rooms || rooms.length === 0 ? (
         <EmptyState
@@ -35,10 +36,14 @@ export default async function AdminBillingConfigPage() {
           {rooms.map((room) => {
             const cfg = configByRoomId.get(room.id);
             return (
-              <li key={room.id} className="rounded-lg border border-neutral-200 bg-white p-4">
+              <Card as="li" key={room.id} className="sm:p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium text-neutral-900">{room.name}</span>
-                  <Link href={`/billing-config/${room.id}`} className="text-sm font-medium text-brand-700 hover:text-brand-600">
+                  <Link
+                    href={`/billing-config/${room.id}`}
+                    aria-label={`Sửa cấu hình ${room.name}`}
+                    className={cn("rounded-xl px-1 text-sm font-medium text-brand-700 hover:text-brand-600", FOCUS_RING)}
+                  >
                     Sửa
                   </Link>
                 </div>
@@ -70,7 +75,7 @@ export default async function AdminBillingConfigPage() {
                     <dd className="text-neutral-900">{cfg.allow_tenant_meter_input ? "Có" : "Không"}</dd>
                   </dl>
                 )}
-              </li>
+              </Card>
             );
           })}
         </ul>

@@ -38,7 +38,7 @@ export function RouteError({
         <Button onClick={() => reset()}>Thử lại</Button>
         <Link
           href={homeHref}
-          className="inline-flex items-center justify-center rounded-lg border border-neutral-200 bg-white px-4 py-2 text-sm font-medium text-neutral-900 transition-colors hover:bg-neutral-50"
+          className="inline-flex items-center justify-center rounded-xl border border-neutral-200 bg-white px-4 py-2 text-sm font-medium text-neutral-900 transition-colors hover:bg-neutral-50"
         >
           Về trang chủ
         </Link>

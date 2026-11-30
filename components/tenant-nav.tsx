@@ -73,7 +73,7 @@ export function TenantNav() {
               key={item.href}
               href={item.href}
               className={cn(
-                "flex flex-1 flex-col items-center justify-center gap-1 rounded-lg py-1.5 px-2 text-xs font-medium transition-colors",
+                "flex flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1.5 px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2",
                 active
                   ? "text-brand-700 font-semibold"
                   : "text-neutral-500 hover:text-neutral-900 active:text-neutral-800"
@@ -108,7 +108,7 @@ export function TenantTopTabs() {
             key={item.href}
             href={item.href}
             className={cn(
-              "flex items-center gap-2 border-b-2 py-3 px-3 text-sm font-medium transition-colors",
+              "flex items-center gap-2 border-b-2 py-3 px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500",
               active
                 ? "border-brand-600 text-brand-700 font-semibold"
                 : "border-transparent text-neutral-600 hover:border-neutral-300 hover:text-neutral-900"

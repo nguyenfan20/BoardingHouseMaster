@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
 import { formatMonthLabel } from "@/lib/utils";
 import { billingMonthFor } from "@/lib/billing/billing-cycle";
 import type { Database } from "@/types/database";
@@ -29,14 +31,14 @@ export function GenerateInvoiceSection({
   const [monthInput, setMonthInput] = useState(() => billingMonthFor(billingDay).slice(0, 7));
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [totalAmount, setTotalAmount] = useState<number | null>(null);
+  const { toast } = useToast();
 
   const [isMarkingPaid, startTransition] = useTransition();
-  const [payingId, setPayingId] = useState<string | null>(null);
+  // Hóa đơn đang chờ admin xác nhận trong ConfirmDialog (null = dialog đóng).
+  const [payingInvoice, setPayingInvoice] = useState<Invoice | null>(null);
 
   async function handleGenerate() {
     setError(null);
-    setTotalAmount(null);
     setIsPending(true);
     try {
       const month = `${monthInput}-01`;
@@ -45,21 +47,23 @@ export function GenerateInvoiceSection({
         setError(result.error ?? "Có lỗi xảy ra.");
         return;
       }
-      setTotalAmount(result.totalAmount ?? null);
+      toast({
+        message: `Đã lưu hóa đơn tháng ${formatMonthLabel(month)}: ${(result.totalAmount ?? 0).toLocaleString("vi-VN")} đ.`,
+      });
     } finally {
       setIsPending(false);
     }
   }
 
-  function handleMarkPaid(invoiceId: string) {
-    setPayingId(invoiceId);
+  function handleMarkPaid(invoice: Invoice) {
     startTransition(async () => {
       try {
-        await markInvoicePaid(invoiceId, roomId);
+        await markInvoicePaid(invoice.id, roomId);
+        toast({ message: `Đã ghi nhận thanh toán hóa đơn tháng ${formatMonthLabel(invoice.month)}.` });
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "Có lỗi khi cập nhật.");
+        toast({ message: err instanceof Error ? err.message : "Có lỗi khi cập nhật.", tone: "error" });
       } finally {
-        setPayingId(null);
+        setPayingInvoice(null);
       }
     });
   }
@@ -87,9 +91,6 @@ export function GenerateInvoiceSection({
       </p>
 
       {error && <p className="text-sm text-error-600">{error}</p>}
-      {totalAmount !== null && (
-        <p className="text-sm text-brand-700">Đã lưu hóa đơn: {totalAmount.toLocaleString("vi-VN")} đ</p>
-      )}
 
       {/* Danh sách hóa đơn của phòng */}
       {invoices && invoices.length > 0 && (
@@ -101,7 +102,7 @@ export function GenerateInvoiceSection({
               return (
                 <li
                   key={inv.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-neutral-50/60 px-4 py-3 text-sm"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm"
                 >
                   <div className="flex items-center gap-3">
                     <div>
@@ -115,16 +116,15 @@ export function GenerateInvoiceSection({
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <Badge status={isPaid ? "paid" : "unpaid"}>
+                    <StatusBadge status={isPaid ? "paid" : "unpaid"}>
                       {isPaid ? "Đã thanh toán" : "Chưa thanh toán"}
-                    </Badge>
+                    </StatusBadge>
                     {!isPaid && (
                       <Button
                         type="button"
                         variant="secondary"
-                        onClick={() => handleMarkPaid(inv.id)}
+                        onClick={() => setPayingInvoice(inv)}
                         disabled={isMarkingPaid}
-                        isLoading={isMarkingPaid && payingId === inv.id}
                         className="text-xs"
                       >
                         Xác nhận đã thanh toán
@@ -137,6 +137,26 @@ export function GenerateInvoiceSection({
           </ul>
         </div>
       )}
+
+      <ConfirmDialog
+        open={payingInvoice !== null}
+        title="Xác nhận đã thu tiền?"
+        description={
+          payingInvoice && (
+            <>
+              Hóa đơn tháng {formatMonthLabel(payingInvoice.month)} ·{" "}
+              <span className="font-semibold text-neutral-900">
+                {payingInvoice.total_amount.toLocaleString("vi-VN")} đ
+              </span>
+              . Tenant sẽ nhận thông báo đã thanh toán.
+            </>
+          )
+        }
+        confirmLabel="Đã thu tiền"
+        isLoading={isMarkingPaid}
+        onConfirm={() => payingInvoice && handleMarkPaid(payingInvoice)}
+        onCancel={() => setPayingInvoice(null)}
+      />
     </div>
   );
 }

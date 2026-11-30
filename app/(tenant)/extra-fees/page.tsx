@@ -20,7 +20,7 @@ export default async function TenantExtraFeesPage() {
         </p>
       </div>
 
-      <div className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-6 shadow-sm">
+      <div className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-6">
         <DeclareExtraFeeForm />
       </div>
 

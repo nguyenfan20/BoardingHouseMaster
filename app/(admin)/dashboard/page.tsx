@@ -94,7 +94,7 @@ export default async function AdminDashboardPage() {
           <Link
             key={stat.label}
             href={stat.href}
-            className="rounded-lg border border-neutral-200 bg-white p-4 transition-colors hover:border-brand-200 sm:p-6"
+            className="rounded-xl border border-neutral-200 bg-white p-4 transition-colors hover:border-brand-200 sm:p-6"
           >
             <p className="text-sm text-neutral-600">{stat.label}</p>
             <p className="mt-2 text-2xl font-semibold text-brand-700 sm:text-3xl">{stat.value}</p>
@@ -120,7 +120,7 @@ export default async function AdminDashboardPage() {
             barColor: "bg-info-600",
           }}
         />
-        <div className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">
+        <div className="rounded-xl border border-neutral-200 bg-white p-4">
           <p className="text-xs font-medium text-neutral-600">Tiến độ thu tiền · Tháng {formatMonthLabel(latestMonth)}</p>
           {latestInvoices.length === 0 ? (
             <p className="mt-4 text-sm text-neutral-400">Chưa có dữ liệu</p>
@@ -140,7 +140,7 @@ export default async function AdminDashboardPage() {
       </div>
 
       {/* Đăng ký gửi xe của tenant — để admin sắp xếp chỗ trước */}
-      <section className="rounded-lg border border-neutral-200 bg-white p-6">
+      <section className="rounded-xl border border-neutral-200 bg-white p-6">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <h2 className="text-base font-semibold text-neutral-900">Đăng ký ra xe buổi sáng</h2>
           <Link href="/parking-requests" className="text-sm font-medium text-brand-700 hover:text-brand-600">
@@ -178,7 +178,7 @@ export default async function AdminDashboardPage() {
       </section>
 
       {/* Nhắc tạo hóa đơn theo ngày chốt riêng của từng phòng */}
-      <section id="can-tao-hoa-don" className="scroll-mt-4 rounded-lg border border-neutral-200 bg-white p-6">
+      <section id="can-tao-hoa-don" className="scroll-mt-4 rounded-xl border border-neutral-200 bg-white p-6">
         <h2 className="text-base font-semibold text-neutral-900">Cần tạo hóa đơn</h2>
         <p className="mt-1 text-sm text-neutral-600">
           Tính theo ngày chốt tiền riêng của từng phòng (đổi ở Cấu hình tính tiền).

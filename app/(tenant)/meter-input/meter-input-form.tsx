@@ -216,7 +216,7 @@ export function MeterInputForm({
       ) : (
         <form onSubmit={handleSubmit} className="space-y-6">
           {isCurrentMonthComplete && !savedMessage && (
-            <p className="rounded-lg bg-neutral-100 px-3 py-2 text-sm text-neutral-600">
+            <p className="rounded-xl bg-neutral-100 px-3 py-2 text-sm text-neutral-600">
               Bạn đã nhập chỉ số kỳ {formatMonthLabel(month)}. Có thể sửa cho tới khi quản lý tạo hóa đơn.
             </p>
           )}

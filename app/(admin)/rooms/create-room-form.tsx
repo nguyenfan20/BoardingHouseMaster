@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import { MoneyInput } from "@/components/ui/money-input";
+import { useToast } from "@/components/ui/toast";
 import type { RoomType, WaterCalcType } from "@/types";
 import { createRoom } from "./actions";
 
@@ -21,6 +24,7 @@ const WATER_CALC_OPTIONS: { value: WaterCalcType; label: string }[] = [
 export function CreateRoomForm({ onDone }: { onDone: () => void }) {
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { toast } = useToast();
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -37,6 +41,7 @@ export function CreateRoomForm({ onDone }: { onDone: () => void }) {
         waterCalcType: fd.get("waterCalcType") as WaterCalcType,
         waterRate: Number(fd.get("waterRate")),
       });
+      toast({ message: `Đã tạo ${String(fd.get("name") ?? "phòng")}.` });
       onDone();
     } catch {
       setError("Không thể tạo phòng. Vui lòng thử lại.");
@@ -46,50 +51,17 @@ export function CreateRoomForm({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-4 rounded-lg border border-neutral-200 bg-white p-4 sm:grid-cols-2">
+    <form onSubmit={handleSubmit} className="grid gap-4 rounded-xl border border-neutral-200 bg-white p-4 sm:grid-cols-2 sm:p-6">
       <Input id="name" name="name" label="Tên phòng" placeholder="VD: Phòng 101" required />
-      <div className="space-y-1.5">
-        <label htmlFor="roomType" className="text-sm font-medium text-neutral-900">
-          Loại phòng
-        </label>
-        <select
-          id="roomType"
-          name="roomType"
-          required
-          className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
-        >
-          {ROOM_TYPE_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <Input id="basePrice" name="basePrice" label="Giá thuê/tháng (đ)" type="number" min={0} required />
+      <Select id="roomType" name="roomType" label="Loại phòng" options={ROOM_TYPE_OPTIONS} required />
+      <MoneyInput id="basePrice" name="basePrice" label="Giá thuê/tháng" required />
       <Input id="numOccupants" name="numOccupants" label="Số người" type="number" min={1} defaultValue={1} required />
-      <div className="space-y-1.5">
-        <label htmlFor="waterCalcType" className="text-sm font-medium text-neutral-900">
-          Cách tính tiền nước
-        </label>
-        <select
-          id="waterCalcType"
-          name="waterCalcType"
-          required
-          className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
-        >
-          {WATER_CALC_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <Input
+      <Select id="waterCalcType" name="waterCalcType" label="Cách tính tiền nước" options={WATER_CALC_OPTIONS} required />
+      <MoneyInput
         id="waterRate"
         name="waterRate"
-        label="Đơn giá nước (đ/người, đ cố định, hoặc đ/m³)"
-        type="number"
-        min={0}
+        label="Đơn giá nước"
+        hint="đ/người, đ cố định hoặc đ/m³ tuỳ cách tính"
         defaultValue={150000}
         required
       />

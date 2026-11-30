@@ -1,39 +1,34 @@
 // Style: .claude/skills/ui-design/references/components.md § Input
 import { forwardRef } from "react";
 import { cn } from "@/lib/utils";
+import { Field } from "./field";
+import { FIELD, FIELD_ERROR } from "./styles";
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
+  hint?: string;
   error?: string;
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ className, label, error, id, ...props }, ref) => {
+  ({ className, label, hint, error, id, ...props }, ref) => {
     return (
-      <div className="space-y-1.5">
-        {label && (
-          <label htmlFor={id} className="text-sm font-medium text-neutral-900">
-            {label}
-          </label>
-        )}
+      <Field id={id} label={label} hint={hint} error={error}>
         <input
           ref={ref}
           id={id}
           aria-invalid={!!error}
+          aria-describedby={error && id ? `${id}-error` : undefined}
           className={cn(
-            "w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-900",
-            "placeholder:text-neutral-500",
-            "focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent",
-            "disabled:bg-neutral-50 disabled:text-neutral-400",
+            FIELD,
             // readOnly: giá trị hệ thống tự điền (VD chỉ số cũ) — vẫn đọc rõ, nhưng trông "khoá".
             "read-only:bg-neutral-50 read-only:text-neutral-600 read-only:focus:ring-0",
-            error && "border-error-600 focus:ring-error-600",
+            error && FIELD_ERROR,
             className
           )}
           {...props}
         />
-        {error && <p className="text-sm text-error-600">{error}</p>}
-      </div>
+      </Field>
     );
   }
 );
