@@ -1,21 +1,33 @@
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentProfile } from "@/lib/auth";
+import { Card, CardHeader } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { BankInfoForm } from "./bank-info-form";
+import { ContactForm } from "./contact-form";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminBankInfoPage() {
   const supabase = await createClient();
-  const { data: bankInfo } = await supabase.from("bank_info").select("*").limit(1).maybeSingle();
+  const [{ data: bankInfo }, me] = await Promise.all([
+    supabase.from("bank_info").select("*").limit(1).maybeSingle(),
+    getCurrentProfile(),
+  ]);
 
   return (
     <div className="max-w-xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-neutral-900">Thông tin ngân hàng</h1>
-        <p className="mt-1 text-sm text-neutral-600">Dùng để tạo mã QR chuyển khoản trên hóa đơn (VietQR).</p>
-      </div>
-      <div className="rounded-xl border border-neutral-200 bg-white p-6">
+      <PageHeader title="Ngân hàng & liên hệ" description="Tài khoản nhận tiền trên mã QR và số điện thoại tenant dùng để liên hệ bạn." />
+      <Card as="section">
+        <CardHeader title="Tài khoản nhận tiền" description="Dùng để tạo mã QR chuyển khoản trên hóa đơn (VietQR)." />
         <BankInfoForm bankInfo={bankInfo} />
-      </div>
+      </Card>
+      <Card as="section">
+        <CardHeader
+          title="Liên hệ hiển thị cho tenant"
+          description="Hiện ở trang Hồ sơ của tenant với nút Gọi và Nhắn Zalo."
+        />
+        <ContactForm fullName={me?.profile.full_name ?? ""} phone={me?.profile.phone ?? ""} />
+      </Card>
     </div>
   );
 }

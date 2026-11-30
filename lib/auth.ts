@@ -1,6 +1,7 @@
 // Kiểm tra role — lớp phòng thủ thứ hai cùng với RLS (docs/RLS.md § Lưu ý triển khai).
 // Dùng `requireRole`/`requireAdmin` (throw) trong Server Actions; dùng `requireRolePage`
 // (redirect) trong layout của route group để chặn UI trước khi render.
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { UserRole } from "@/types";
@@ -17,7 +18,8 @@ export class UnauthorizedError extends Error {
   }
 }
 
-export async function getCurrentProfile() {
+// cache(): layout, shell và page cùng gọi trong một request → chỉ truy vấn Supabase một lần.
+export const getCurrentProfile = cache(async () => {
   const supabase = await createClient();
   const {
     data: { user },
@@ -38,7 +40,7 @@ export async function getCurrentProfile() {
       role: profile.role as UserRole,
     },
   };
-}
+});
 
 export async function requireRole(role: UserRole) {
   const result = await getCurrentProfile();

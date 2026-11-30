@@ -19,6 +19,21 @@ Format mỗi entry:
 
 ---
 
+## 2026-11-30 — Tenant: trạng thái phụ phí + hủy, menu gọn, hồ sơ có liên hệ chủ nhà (issue #10)
+
+- `/extra-fees`: mỗi khoản đã khai hiện badge (Chờ duyệt / Đã duyệt / Từ chối — `declared` và `pending` đều là "Chờ duyệt" với tenant), số tiền đã duyệt, link "Nằm trong hóa đơn tháng …" (`extra_fees.invoice_id`). Khoản đang chờ có nút **Hủy** (ConfirmDialog) → Server Action `cancelMyExtraFee`. Form khai có chip chọn nhanh: Thêm người ở, Gửi thêm xe, Sửa chữa; "Đã gửi" thành toast.
+- Hủy = xoá dòng (chưa có quyết định của admin nên không cần lịch sử). Migration `0009_extra_fees_tenant_cancel.sql`: policy DELETE cho tenant với fee của chính mình, phòng mình, status `declared`/`pending`. Đã chạy thử trên Postgres tạm: chỉ xoá được đúng trường hợp đó.
+- **Sửa lỗi có sẵn:** `declareExtraFee` tìm admin bằng client RLS của tenant → luôn rỗng (tenant chỉ đọc được dòng `users` của mình) → admin chưa bao giờ nhận thông báo phụ phí mới. Giờ dùng `getAdminIds()` (service role).
+- Menu tenant: "Nhập chỉ số" → "Chỉ số"; ẩn mục khi phòng tắt `allow_tenant_meter_input` (`TenantShell` thành async, tự đọc cờ). Nhãn `whitespace-nowrap` + padding nhỏ hơn để 5 mục đều 1 dòng ở 375px ("Trang chủ" của #5 từng xuống 2 dòng).
+- `/profile` tenant: thẻ **Phòng của tôi** (tên phòng + họ tên người cùng phòng, KHÔNG SĐT/email) và **Liên hệ chủ nhà** (tên + SĐT + nút Gọi `tel:` / Nhắn Zalo `zalo.me`). Quyết định với chủ dự án: SĐT lấy từ `users.phone` của admin; admin sửa ở trang Ngân hàng (mục mới "Liên hệ hiển thị cho tenant", action `updateMyContact`). Không có SĐT hợp lệ → "Chủ nhà chưa cập nhật số điện thoại".
+- `lib/people.ts` (service role, chỉ đúng cột cần): `getLandlordContacts`, `getRoommateNames`, `getAdminIds` — chỗ duy nhất tenant đọc thông tin người khác trong `users`; không nới RLS `users`. `lib/contact.ts` (+ test): chuẩn hoá SĐT VN, link Gọi/Zalo.
+- `getCurrentProfile` bọc `React.cache` — layout, shell và page gọi chung một lần truy vấn mỗi request.
+
+**Vì sao:** tenant không biết phụ phí đã khai được duyệt chưa, bao nhiêu tiền, khai nhầm không hủy được; menu 5 mục chữ xuống dòng và hiện cả mục không dùng được; tenant không có cách liên hệ chủ nhà trong app.
+**File liên quan:** `app/(tenant)/extra-fees/*`, `app/(tenant)/profile/page.tsx`, `app/(admin)/bank-info/*`, `components/{tenant-nav,tenant-shell}.tsx`, `lib/{people,contact,auth}.ts`, `lib/__tests__/contact.test.ts`, `supabase/migrations/0009_extra_fees_tenant_cancel.sql`, `docs/{SCHEMA,RLS,SERVER_ACTIONS}.md`.
+
+---
+
 ## 2026-11-30 — Trang chủ tenant "Cần thanh toán", QR + thông tin chuyển khoản có Copy (issue #9)
 
 - Trang chủ tenant (`/invoices`) mở đầu bằng hero clay **Cần thanh toán**: tổng tiền còn nợ (chữ lớn), từng hóa đơn chưa trả (cũ nhất trước) với kỳ, hạn đóng / "Quá hạn từ …" (đỏ) và nút "Xem QR & thanh toán". Không nợ → "Không có khoản nào cần trả". Biểu đồ/thẻ số xuống dưới. Bỏ mục "Chưa thanh toán" riêng.

@@ -64,7 +64,8 @@ $$ language sql stable security definer;
   (không tự set approved) — enforce bằng `with check` trong policy (cập nhật ở migration 0004).
 - UPDATE: chỉ admin (duyệt/từ chối = update status/reviewed_by/reviewed_at). Tenant không được
   sửa fee đã tạo (muốn sửa thì tạo dòng mới, tránh sửa sau khi admin đã duyệt).
-- DELETE: chỉ admin.
+- DELETE: admin luôn được; tenant được xoá (= hủy) fee **do chính mình tạo** của phòng mình khi
+  `status in ('declared', 'pending')` — policy `extra_fees_tenant_delete`, migration 0009.
 
 ## `invoices`
 
@@ -106,5 +107,9 @@ $$ language sql stable security definer;
   notification) dùng Supabase client khởi tạo với `SUPABASE_SERVICE_ROLE_KEY` ở server
   (`lib/supabase/server.ts`), sau khi tự kiểm tra `role` từ session — không dựa hoàn toàn vào RLS
   cho các thao tác nhiều bảng cùng lúc (RLS là lớp phòng thủ thứ hai, không phải duy nhất).
+- `lib/people.ts` (service role) là chỗ DUY NHẤT tenant đọc được thông tin người khác trong
+  `users`: họ tên + SĐT của admin (liên hệ chủ nhà), họ tên người cùng phòng (không SĐT/email),
+  id admin để gửi thông báo. Chỉ gọi sau khi đã kiểm tra role; chỉ select đúng cột hiển thị —
+  không mở rộng RLS `users` cho tenant (issue #10).
 - Client-side Supabase (`lib/supabase/client.ts`) luôn dùng `anon key`, không bao giờ dùng
   service role key ở client.

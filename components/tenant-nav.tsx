@@ -18,7 +18,8 @@ const NAV_ITEMS = [
   },
   {
     href: "/meter-input",
-    label: "Nhập chỉ số",
+    // "Chỉ số" thay vì "Nhập chỉ số" để không xuống 2 dòng ở 375px (issue #10).
+    label: "Chỉ số",
     icon: (
       <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
@@ -60,20 +61,26 @@ const NAV_ITEMS = [
   },
 ];
 
-export function TenantNav() {
+/** Ẩn mục Chỉ số khi phòng tắt `allow_tenant_meter_input` — TenantShell (server) truyền cờ xuống. */
+function visibleItems(showMeterInput: boolean) {
+  return showMeterInput ? NAV_ITEMS : NAV_ITEMS.filter((item) => item.href !== "/meter-input");
+}
+
+export function TenantNav({ showMeterInput = true }: { showMeterInput?: boolean }) {
   const pathname = usePathname();
+  const items = visibleItems(showMeterInput);
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] print:hidden md:hidden shadow-[0_-2px_10px_rgba(0,0,0,0.04)]">
       <div className="mx-auto flex max-w-md items-center justify-around px-2 py-1.5">
-        {NAV_ITEMS.map((item) => {
+        {items.map((item) => {
           const active = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
           return (
             <Link
               key={item.href}
               href={item.href}
               className={cn(
-                "flex flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1.5 px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2",
+                "flex flex-1 flex-col items-center justify-center min-w-0 gap-1 rounded-xl px-1 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2",
                 active
                   ? "text-brand-700 font-semibold"
                   : "text-neutral-500 hover:text-neutral-900 active:text-neutral-800"
@@ -87,7 +94,7 @@ export function TenantNav() {
               >
                 {item.icon}
               </div>
-              <span>{item.label}</span>
+              <span className="whitespace-nowrap">{item.label}</span>
             </Link>
           );
         })}
@@ -96,12 +103,13 @@ export function TenantNav() {
   );
 }
 
-export function TenantTopTabs() {
+export function TenantTopTabs({ showMeterInput = true }: { showMeterInput?: boolean }) {
   const pathname = usePathname();
+  const items = visibleItems(showMeterInput);
 
   return (
     <nav className="hidden gap-2 print:hidden md:flex">
-      {NAV_ITEMS.map((item) => {
+      {items.map((item) => {
         const active = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
         return (
           <Link
