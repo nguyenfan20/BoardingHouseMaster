@@ -22,10 +22,12 @@ cool grays so borders and backgrounds stay in the same warm family as the brand 
 | `brand-50` | `#F5F7F2` | 90% white + 10% `#99AD7A` | Page-level tinted backgrounds (e.g. a highlighted stat card) |
 | `brand-100` | `#E6EBDE` | 75% white + 25% `#99AD7A` | Badge/pill backgrounds, hover background for ghost buttons on brand elements |
 | `brand-200` | `#CCD6BD` | 50% white + 50% `#99AD7A` | Borders on brand-tinted surfaces |
+| `brand-300` | `#B2C29C` | 50% `brand-200` + 50% `brand-400` | Hover border on brand-tinted cards, muted separators on brand pills |
 | `brand-400` | `#99AD7A` | **given directly** | Secondary accent — active nav background, softer badges |
 | `brand-500` | `#7D9363` | 60% `#99AD7A` + 40% `#546B41` | Icons, links, focus ring color |
 | `brand-600` | `#546B41` | **given directly — PRIMARY** | Primary button fill, active nav item, primary text links |
 | `brand-700` | `#435634` | `#546B41` darkened 20% | Hover/active state for primary buttons |
+| `brand-800` | `#38482C` | 50% `brand-700` + 50% `brand-900` | Text on `brand-50`/`brand-100` pills |
 | `brand-900` | `#2E3B24` | `#546B41` darkened 45% | Text-on-brand-50 when you need strong contrast (rare) |
 
 ### `neutral-*` (warm, not cool gray)
@@ -35,13 +37,21 @@ cool grays so borders and backgrounds stay in the same warm family as the brand 
 | `neutral-50` | `#FFF8EC` | **given directly (cream)** | App background (behind cards) |
 | `neutral-100` | `#FBF1E2` | 85% `#FFF8EC` + 15% `#DCCCAC` | Subtle section backgrounds, table row hover |
 | `neutral-200` | `#DCCCAC` | **given directly (tan)** | Default border color |
-| `neutral-400` | `#BBAD92` | `#DCCCAC` darkened 15% | Placeholder text, disabled text |
+| `neutral-300` | `#CCBC9F` | 50% `neutral-200` + 50% `neutral-400` | Stronger border (hover), dividers on cream |
+| `neutral-400` | `#BBAD92` | `#DCCCAC` darkened 15% | Disabled text, decorative icons — **not** for text people must read (2.2:1 on white) |
+| `neutral-500` | `#79705E` | 25% `neutral-400` + 75% `neutral-600` | Placeholder, muted helper text — 4.9:1 on white, 4.6:1 on cream (WCAG AA) |
 | `neutral-600` | `#635C4D` | `#DCCCAC` darkened 55% | Secondary body text, labels |
+| `neutral-700` | `#3E3A31` | 50% `neutral-600` + 50% `neutral-900` | Strong secondary text, emphasized labels |
+| `neutral-800` | `#2C2A23` | 50% `neutral-700` + 50% `neutral-900` | Near-primary text, dark hover on text buttons |
 | `neutral-900` | `#1A1915` | `#DCCCAC` darkened 88% | Primary body text, headings |
 
 Cards stay pure `bg-white` (not a neutral token) — white-on-cream is what gives cards their
 subtle lift off the page background; don't swap card backgrounds to `neutral-50` or they'll
 merge into the page.
+
+Every `neutral-*` step used in code **must** exist in `tailwind.config.ts` — a missing step
+silently falls back to Tailwind's built-in cool gray (e.g. `neutral-500` = `#737373`). Same for
+`brand-*`, `warning-*`, `error-*`: a missing step generates no CSS at all.
 
 ## Semantic colors
 
@@ -52,8 +62,8 @@ read as functionally different hues (amber/red/blue), not more shades of olive.
 | Purpose | Token | Hex | Notes |
 |---|---|---|---|
 | Success | reuse `brand-600` / `brand-50` | — | "Paid", "Approved" badges reuse brand green — a *good* status legitimately gets to be green |
-| Warning | `warning-600` / `warning-50` | `#B45309` / `#FEF3E2` | "Pending" / "Unpaid" badges — amber, not green, not red |
-| Error | `error-600` / `error-50` | `#DC2626` / `#FEF2F2` | "Rejected", form validation errors |
+| Warning | `warning-600` / `warning-50` | `#B45309` / `#FEF3E2` | "Pending" / "Unpaid" badges — amber, not green, not red. `warning-200` `#FDE68A` border, `warning-700` `#92400E` text on `warning-50` |
+| Error | `error-600` / `error-50` | `#DC2626` / `#FEF2F2` | "Rejected", form validation errors. `error-200` `#FECACA` border (hover on destructive outline), `error-700` `#B91C1C` hover text |
 | Info | `info-600` / `info-50` | `#2563EB` / `#EFF4FF` | Rare — informational banners only, don't use for actions |
 
 ## `tailwind.config.ts`
@@ -72,22 +82,28 @@ const config: Config = {
           50: "#F5F7F2",
           100: "#E6EBDE",
           200: "#CCD6BD",
+          300: "#B2C29C",
           400: "#99AD7A",
           500: "#7D9363",
           600: "#546B41",
           700: "#435634",
+          800: "#38482C",
           900: "#2E3B24",
         },
         neutral: {
           50: "#FFF8EC",
           100: "#FBF1E2",
           200: "#DCCCAC",
+          300: "#CCBC9F",
           400: "#BBAD92",
+          500: "#79705E",
           600: "#635C4D",
+          700: "#3E3A31",
+          800: "#2C2A23",
           900: "#1A1915",
         },
-        warning: { 50: "#FEF3E2", 600: "#B45309" },
-        error: { 50: "#FEF2F2", 600: "#DC2626" },
+        warning: { 50: "#FEF3E2", 200: "#FDE68A", 600: "#B45309", 700: "#92400E" },
+        error: { 50: "#FEF2F2", 200: "#FECACA", 600: "#DC2626", 700: "#B91C1C" },
         info: { 50: "#EFF4FF", 600: "#2563EB" },
       },
       borderRadius: {
