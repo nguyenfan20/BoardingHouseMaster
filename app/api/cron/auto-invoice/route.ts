@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { normalizeBillingDay, billingMonthFor, vietnamToday } from "@/lib/billing/billing-cycle";
 import { calculateInvoice, type CalculateInvoiceInput } from "@/lib/billing/generate-invoice";
-import { buildVietQrUrl } from "@/lib/vietqr";
+import { buildTransferContent, buildVietQrUrl } from "@/lib/vietqr";
 import { formatMonthLabel } from "@/lib/utils";
 import type { ExtraFeeItem } from "@/lib/billing/types";
 import type { Database, Json } from "@/types/database";
@@ -249,7 +249,7 @@ export async function GET(request: Request) {
             accountNo: bankInfo.account_no,
             accountName: bankInfo.account_name,
             amount: breakdown.totalAmount,
-            addInfo: "Chuyen khoan qua QR",
+            addInfo: buildTransferContent(room.name, month),
           })
         : null;
 

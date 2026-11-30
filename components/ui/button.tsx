@@ -18,16 +18,19 @@ const VARIANT_CLASSES: Record<Variant, string> = {
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   isLoading?: boolean;
+  /** Bỏ độ rộng tối thiểu 6rem + padding ngang nhỏ hơn — cho nút icon/chữ ngắn trong hàng chật. */
+  compact?: boolean;
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "primary", isLoading, disabled, children, ...props }, ref) => {
+  ({ className, variant = "primary", isLoading, compact, disabled, children, ...props }, ref) => {
     return (
       <button
         ref={ref}
         disabled={disabled || isLoading}
         className={cn(
-          "inline-flex min-w-[6rem] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition-colors duration-150 ease-out",
+          "inline-flex items-center justify-center gap-2 rounded-xl py-2 text-sm font-medium transition-colors duration-150 ease-out",
+          compact ? "px-3" : "min-w-[6rem] px-4",
           FOCUS_RING,
           "disabled:cursor-not-allowed disabled:opacity-50",
           VARIANT_CLASSES[variant],

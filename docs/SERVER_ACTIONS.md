@@ -54,6 +54,8 @@ xem RLS.md § Lưu ý triển khai).
 - `upsertWaterReadingAsAdmin(roomId, month, oldIndex, newIndex)` — chỉ hiện khi
   `water_calc_type = 'per_m3'`, upsert theo `(room_id, month)`.
 - `generateInvoice(roomId, month)` — chạy `lib/billing/generate-invoice.ts`, xem BILLING.md §7.
+  `qr_url` dựng bằng `buildVietQrUrl` với nội dung chuyển khoản `buildTransferContent(tên phòng, kỳ)`
+  (VD "Phong 101 T11 2026", không dấu, ≤ 25 ký tự) — cron `/api/cron/auto-invoice` dùng cùng hàm.
   Sau khi tạo mới (không phải update) → `createNotification` type `invoice_created` cho các user
   của phòng đó.
 - `markInvoicePaid(invoiceId)` — set `status = 'paid'` + `createNotification` type `invoice_paid`.

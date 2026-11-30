@@ -6,11 +6,14 @@ function formatVnd(amount: number) {
   return `${amount.toLocaleString("vi-VN")} đ`;
 }
 
+const num = (n: number) => n.toLocaleString("vi-VN");
+
+/** Dòng phụ dưới "Tiền điện": chỉ số cũ → mới (từng đồng hồ nếu có 2). */
 function electricityIndexLabel(electricity: InvoiceBreakdown["electricity"]) {
   if (electricity.meterType === "single") {
-    return `${electricity.newIndex} - ${electricity.oldIndex}`;
+    return `Chỉ số ${num(electricity.oldIndex)} → ${num(electricity.newIndex)}`;
   }
-  return `trong nhà ${electricity.indoor.newIndex} - ${electricity.indoor.oldIndex}, ngoài trời ${electricity.outdoor.newIndex} - ${electricity.outdoor.oldIndex}`;
+  return `Trong nhà ${num(electricity.indoor.oldIndex)} → ${num(electricity.indoor.newIndex)} · Ngoài trời ${num(electricity.outdoor.oldIndex)} → ${num(electricity.outdoor.newIndex)}`;
 }
 
 function electricityTaxLabel(breakdown: InvoiceBreakdown) {
@@ -25,9 +28,12 @@ function electricityTaxLabel(breakdown: InvoiceBreakdown) {
 export function InvoiceCard({
   invoice,
   roomName,
+  qrOnlyWhenPrinting = false,
 }: {
   invoice: { month: string; status: string; total_amount: number; qr_url: string | null; breakdown: unknown };
   roomName: string | undefined;
+  /** true khi trang đã có PaymentPanel (QR lớn ở trên) — QR trong thẻ chỉ còn để bản in có mã. */
+  qrOnlyWhenPrinting?: boolean;
 }) {
   const breakdown = invoice.breakdown as InvoiceBreakdown;
   const tax = electricityTaxLabel(breakdown);
@@ -48,7 +54,8 @@ export function InvoiceCard({
         <dl className="space-y-2 text-sm">
           <Row label="Tiền phòng" value={formatVnd(breakdown.basePrice)} />
           <Row
-            label={`Tiền điện (${breakdown.electricity.consumedKwh} kWh, ${electricityIndexLabel(breakdown.electricity)})`}
+            label={`Tiền điện — ${num(breakdown.electricity.consumedKwh)} kWh × ${formatVnd(breakdown.ratesSnapshot.electricityRate)}`}
+            sub={electricityIndexLabel(breakdown.electricity)}
             value={formatVnd(breakdown.electricity.electricity)}
           />
           {tax.amount > 0 && <Row label={tax.label} value={formatVnd(tax.amount)} />}
@@ -66,7 +73,11 @@ export function InvoiceCard({
         </dl>
 
         {invoice.qr_url && invoice.status === "unpaid" && (
-          <div className="flex flex-col items-center gap-2 rounded-xl bg-neutral-50 p-4 print:bg-white lg:w-56">
+          <div
+            className={`flex-col items-center gap-2 rounded-xl bg-neutral-50 p-4 print:flex print:bg-white lg:w-56 ${
+              qrOnlyWhenPrinting ? "hidden" : "flex"
+            }`}
+          >
             {/* eslint-disable-next-line @next/next/no-img-element -- ảnh QR động từ VietQR, không phù hợp next/image */}
             <img src={invoice.qr_url} alt="Mã QR chuyển khoản" className="h-44 w-44 rounded-xl border border-neutral-200 bg-white" />
             <p className="text-center text-xs text-neutral-600">Quét mã QR để chuyển khoản</p>
@@ -77,11 +88,14 @@ export function InvoiceCard({
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="flex justify-between text-neutral-600">
-      <span>{label}</span>
-      <span className="text-neutral-900">{value}</span>
+    <div className="flex justify-between gap-3 text-neutral-600">
+      <span className="min-w-0">
+        {label}
+        {sub && <span className="mt-0.5 block text-xs text-neutral-500">{sub}</span>}
+      </span>
+      <span className="shrink-0 text-neutral-900">{value}</span>
     </div>
   );
 }

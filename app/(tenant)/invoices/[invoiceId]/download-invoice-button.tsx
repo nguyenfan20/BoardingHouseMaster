@@ -22,8 +22,22 @@ export function DownloadInvoiceButton({ fileName }: { fileName: string }) {
   }
 
   return (
-    <Button type="button" variant="secondary" onClick={handlePrint}>
-      Tải hóa đơn (PDF)
+    // Mobile: nút gọn chỉ icon + chữ "PDF" để không chiếm chỗ tiêu đề; sm+: nhãn đầy đủ.
+    <Button
+      type="button"
+      variant="secondary"
+      onClick={handlePrint}
+      aria-label="Tải hóa đơn (PDF)"
+      compact
+      className="shrink-0 sm:px-4"
+    >
+      <svg aria-hidden className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <polyline points="7 10 12 15 17 10" />
+        <line x1="12" y1="15" x2="12" y2="3" />
+      </svg>
+      <span className="sm:hidden">PDF</span>
+      <span className="hidden sm:inline">Tải hóa đơn (PDF)</span>
     </Button>
   );
 }
