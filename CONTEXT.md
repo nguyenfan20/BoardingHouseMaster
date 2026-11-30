@@ -19,6 +19,18 @@ Format mỗi entry:
 
 ---
 
+## 2026-11-30 — Header mobile gọn lại, bỏ đồng hồ chạy giây (issue #1)
+
+- Header tenant trên mobile chỉ còn logo + tên nhà (1 dòng, `truncate`) + chuông thông báo. Bỏ `LiveDateTime` khỏi header tenant. Nút "Đăng xuất" chuyển vào trang Hồ sơ (`/profile`); ở `md+` header vẫn giữ nút này.
+- Header admin mobile: tên nhà `truncate` 1 dòng; `LiveDateTime` chỉ hiện ở `md+` và không hiện giây (interval 15s thay vì 1s).
+- `LiveDateTime` bỏ `animate-ping` (mọi variant, kể cả trang login/register) và `animate-pulse` của placeholder — thay bằng chấm tĩnh.
+- `SignOutButton` thêm variant `outline` (nút secondary theo components.md).
+
+**Vì sao:** ở viewport 375px trang tenant rộng 401px (tràn ngang), tên nhà xuống 3 dòng, nút Đăng xuất bị cắt; animation lặp vô hạn trái skill ui-design §1. Đã kiểm tra bằng Playwright ở 375px trên bản sao layout (không auth): tenant 401→375px, tên nhà 3→1 dòng, 0 animation vô hạn trong header.
+**File liên quan:** `app/(tenant)/layout.tsx`, `app/(admin)/layout.tsx`, `app/(tenant)/profile/page.tsx`, `components/live-date-time.tsx`, `components/sign-out-button.tsx`.
+
+---
+
 ## 2026-09-30 — Chart trên dashboard admin
 
 - `app/(admin)/dashboard/page.tsx` thêm 3 chart: tổng tiền hóa đơn 6 tháng, điện tiêu thụ (kWh) toàn nhà 6 tháng, tiến độ thu tiền của tháng có hóa đơn mới nhất. Tái dùng `MiniBarChart` của tenant (CSS thuần), không thêm thư viện.

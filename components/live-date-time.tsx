@@ -28,17 +28,18 @@ export function LiveDateTime({
 
   useEffect(() => {
     setMounted(true);
+    // Không hiện giây thì không cần re-render mỗi giây.
     const timer = setInterval(() => {
       setTime(new Date());
-    }, 1000);
+    }, showSeconds ? 1000 : 15000);
     return () => clearInterval(timer);
-  }, []);
+  }, [showSeconds]);
 
   if (!mounted) {
     // Render placeholder matching shape during SSR to prevent layout shift
     return (
       <div
-        className={`inline-flex items-center gap-2 rounded-full border border-neutral-200/80 bg-neutral-50 px-3 py-1 text-xs text-neutral-400 animate-pulse ${className}`}
+        className={`inline-flex items-center gap-2 rounded-full border border-neutral-200/80 bg-neutral-50 px-3 py-1 text-xs text-neutral-400 ${className}`}
       >
         <span className="h-2 w-2 rounded-full bg-neutral-300" />
         <span>Đang tải...</span>
@@ -61,10 +62,7 @@ export function LiveDateTime({
       <div
         className={`inline-flex items-center gap-2 rounded-full border border-brand-200/70 bg-brand-50/80 px-3.5 py-1 text-xs font-medium text-brand-800 shadow-xs backdrop-blur-xs ${className}`}
       >
-        <span className="relative flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400 opacity-75" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-brand-600" />
-        </span>
+        <span className="inline-flex h-2 w-2 rounded-full bg-brand-600" />
         <span>
           {dayName}, {dateStr}
         </span>
@@ -101,10 +99,7 @@ export function LiveDateTime({
     <div
       className={`inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50/90 px-3 py-1 text-xs font-medium text-brand-800 shadow-xs transition-colors hover:bg-brand-100/70 ${className}`}
     >
-      <span className="relative flex h-2 w-2">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400 opacity-75" />
-        <span className="relative inline-flex h-2 w-2 rounded-full bg-brand-600" />
-      </span>
+      <span className="inline-flex h-2 w-2 rounded-full bg-brand-600" />
       <span className="hidden sm:inline">
         {dayName},{" "}
       </span>
