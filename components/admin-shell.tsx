@@ -6,19 +6,37 @@ import { AdminMobileMenu } from "@/components/admin-mobile-menu";
 import { NotificationBell } from "@/components/notification-bell";
 import { SignOutButton } from "@/components/sign-out-button";
 import { LiveDateTime } from "@/components/live-date-time";
+import { createClient } from "@/lib/supabase/server";
+import type { AdminNavBadges } from "@/components/admin-nav";
 
-export function AdminShell({
+/** Số đếm cho badge menu. Lỗi/thiếu quyền → 0, không làm sập shell. */
+async function loadNavBadges(): Promise<AdminNavBadges> {
+  try {
+    const supabase = await createClient();
+    const [{ count: unpaidInvoices }, { count: pendingFees }] = await Promise.all([
+      supabase.from("invoices").select("id", { count: "exact", head: true }).eq("status", "unpaid"),
+      supabase.from("extra_fees").select("id", { count: "exact", head: true }).in("status", ["pending", "declared"]),
+    ]);
+    return { unpaidInvoices: unpaidInvoices ?? 0, pendingFees: pendingFees ?? 0 };
+  } catch {
+    return { unpaidInvoices: 0, pendingFees: 0 };
+  }
+}
+
+export async function AdminShell({
   userName,
   children,
 }: {
   userName: string | null;
   children: React.ReactNode;
 }) {
+  const badges = await loadNavBadges();
+
   return (
     <div className="min-h-screen bg-neutral-50 md:flex">
       <aside className="hidden w-64 shrink-0 border-r border-neutral-200 bg-white p-4 md:flex md:flex-col">
         <div className="mb-6 px-3 text-base font-semibold text-neutral-900">86A Nguyễn Duy</div>
-        <AdminNav />
+        <AdminNav badges={badges} />
         <div className="mt-auto space-y-1 border-t border-neutral-200 pt-4">
           <p className="truncate px-3 text-sm text-neutral-600">{userName ?? "Admin"}</p>
           <SignOutButton />
@@ -28,7 +46,7 @@ export function AdminShell({
       <div className="flex-1">
         <header className="flex items-center justify-between gap-3 border-b border-neutral-200 bg-white px-4 py-3 md:justify-between md:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <AdminMobileMenu userName={userName ?? undefined} />
+            <AdminMobileMenu userName={userName ?? undefined} badges={badges} />
             <span className="truncate font-semibold text-neutral-900 md:hidden">86A Nguyễn Duy</span>
           </div>
           <div className="flex shrink-0 items-center gap-3">

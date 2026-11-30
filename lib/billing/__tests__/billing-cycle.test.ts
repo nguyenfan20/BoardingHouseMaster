@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { billingCycleDate, billingMonthFor, normalizeBillingDay, vietnamToday } from "../billing-cycle";
+import { billingCycleDate, billingMonthFor, isInvoiceOverdue, normalizeBillingDay, vietnamToday } from "../billing-cycle";
 
 describe("normalizeBillingDay", () => {
   it("kẹp về khoảng 1..31", () => {
@@ -78,5 +78,23 @@ describe("vietnamToday", () => {
 
   it("ví dụ issue #4: ngày chốt 10, nhập ngày 03/12 → kỳ 11/2026", () => {
     expect(billingMonthFor(10, vietnamToday(new Date("2026-12-03T03:00:00Z")))).toBe("2026-11-01");
+  });
+});
+
+describe("isInvoiceOverdue", () => {
+  const unpaid = (month: string) => ({ month, status: "unpaid" });
+
+  it("chưa tới ngày chốt kỳ sau → hóa đơn kỳ trước chưa quá hạn", () => {
+    // chốt ngày 10, hôm nay 05/12 → kỳ đang chốt vẫn là 11/2026
+    expect(isInvoiceOverdue(unpaid("2026-11-01"), 10, new Date(2026, 11, 5))).toBe(false);
+  });
+
+  it("đã tới ngày chốt kỳ sau mà còn unpaid → quá hạn", () => {
+    expect(isInvoiceOverdue(unpaid("2026-11-01"), 10, new Date(2026, 11, 10))).toBe(true);
+    expect(isInvoiceOverdue(unpaid("2026-10-01"), 10, new Date(2026, 11, 5))).toBe(true);
+  });
+
+  it("đã thanh toán thì không bao giờ quá hạn", () => {
+    expect(isInvoiceOverdue({ month: "2026-01-01", status: "paid" }, 10, new Date(2026, 11, 10))).toBe(false);
   });
 });

@@ -19,6 +19,22 @@ Format mỗi entry:
 
 ---
 
+## 2026-11-30 — Dashboard admin: "Còn phải thu", Việc cần làm, menu nhóm + badge (issue #8)
+
+- Dashboard mở đầu bằng hero clay nhỏ (skill §2): lời chào + số việc cần làm + thẻ **Còn phải thu** (tổng `total_amount` mọi hóa đơn `unpaid`, số phòng, số hóa đơn) link tới `/room-invoices?status=unpaid`.
+- Khối **Việc cần làm** (`#viec-can-lam`) ngay sau hero: phòng cần tạo hóa đơn, phụ phí chờ duyệt (3 cái cũ nhất + link xem tất cả), hóa đơn quá hạn. Thay mục "Cần tạo hóa đơn" cuối trang (`#can-tao-hoa-don` của #5 không còn).
+- "Quá hạn" = `isInvoiceOverdue` (mới, `lib/billing/billing-cycle.ts`, có test): còn `unpaid` khi phòng đã sang kỳ chốt mới. Schema không có hạn thanh toán nên lấy mốc này (docs/BILLING.md § 7d).
+- Thẻ số còn 3 (phòng hoạt động, phụ phí chờ duyệt, phòng cần tạo hóa đơn), `grid-cols-3` cả mobile.
+- Dashboard tách truy vấn: hóa đơn `unpaid` và cặp (phòng, kỳ) không giới hạn số dòng; chart chỉ lấy 200 dòng gần nhất.
+- `MiniBarChart` (dùng chung tenant): hiện giá trị kỳ mới nhất, tooltip khi hover **hoặc focus bàn phím**, nhãn tháng `MM/YY`, `value: null` = tháng chưa có dữ liệu (cột nét đứt), khác với 0. Dashboard admin truyền `null` cho tháng không có hóa đơn.
+- Menu admin chia nhóm **Vận hành** (Tổng quan, Hóa đơn, Duyệt phụ phí, Gửi xe) / **Thiết lập** (Phòng trọ, Cấu hình tính tiền, Ngân hàng), có icon, badge số trên Hóa đơn (chưa thanh toán) và Duyệt phụ phí. `AdminShell` thành async, tự đếm (lỗi → 0). "Lịch sử đăng ký xe" đổi tên menu thành "Gửi xe".
+- `/room-invoices` có bộ lọc tối thiểu `?status=unpaid|paid` (chip Tất cả / Chưa thanh toán / Đã thanh toán). Lọc đầy đủ + tổng: issue #12.
+
+**Vì sao:** 4 thẻ số đều là số đếm, thiếu số tiền còn phải thu; việc cần xử lý nằm cuối trang sau biểu đồ; biểu đồ không có giá trị/năm và tháng thiếu dữ liệu trông như 0; sidebar 7 mục ngang hàng, không icon/số đếm.
+**File liên quan:** `app/(admin)/dashboard/page.tsx`, `app/(admin)/room-invoices/page.tsx`, `components/admin-nav.tsx`, `components/admin-shell.tsx`, `components/admin-mobile-menu.tsx`, `components/tenant-dashboard-charts.tsx`, `lib/billing/billing-cycle.ts`, `lib/billing/__tests__/billing-cycle.test.ts`, `docs/BILLING.md`.
+
+---
+
 ## 2026-11-30 — Bộ component dùng chung + chốt radius/shadow (issue #7)
 
 - `components/ui/` thêm: `Select`, `Checkbox`, `MoneyInput` (hiện `150.000 đ`, gửi số nguyên qua `<input type="hidden" name>`, giữ vị trí con trỏ khi gõ giữa chuỗi), `Card`/`CardHeader`, `PageHeader` (tiêu đề, mô tả, hành động chính, link quay lại), `ConfirmDialog` (`<dialog>` native + `showModal()` → focus trap/Esc sẵn), `Toast` (`ToastProvider` ở `app/layout.tsx`, `useToast().toast({ message, tone, action })`), `DataList` (thẻ < md, `<table>` ≥ md, server-safe), `StatusBadge` (thay `Badge`, nhãn VN mặc định trong `STATUS_LABEL_VI`, thêm trạng thái `declared`). `Field` + `styles.ts` (`RADIUS`, `FOCUS_RING`, `FIELD`) để mọi control cùng class.
