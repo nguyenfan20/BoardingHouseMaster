@@ -22,12 +22,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
       <div className="flex-1">
         <header className="flex items-center justify-between gap-3 border-b border-neutral-200 bg-white px-4 py-3 md:justify-between md:px-8">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <AdminMobileMenu userName={profile.full_name ?? undefined} />
-            <span className="font-semibold text-neutral-900 md:hidden">86A Nguyễn Duy</span>
+            <span className="truncate font-semibold text-neutral-900 md:hidden">86A Nguyễn Duy</span>
           </div>
-          <div className="flex items-center gap-3">
-            <LiveDateTime />
+          <div className="flex shrink-0 items-center gap-3">
+            {/* Đồng hồ chỉ hiện ở md+, không chạy giây (issue #1). */}
+            <div className="hidden md:block">
+              <LiveDateTime showSeconds={false} />
+            </div>
             <NotificationBell />
           </div>
         </header>
