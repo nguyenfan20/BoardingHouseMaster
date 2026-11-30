@@ -19,6 +19,17 @@ Format mỗi entry:
 
 ---
 
+## 2026-11-30 — /notifications có shell theo role (issue #3)
+
+- Tách phần khung của 2 layout thành `components/admin-shell.tsx` (`AdminShell`: sidebar desktop + drawer mobile) và `components/tenant-shell.tsx` (`TenantShell`: header + top tabs desktop + bottom nav mobile). Layout `(admin)`/`(tenant)` giờ chỉ còn `requireRolePage` + shell.
+- Thêm `app/notifications/layout.tsx`: lấy profile, chưa đăng nhập thì về `/login`, rồi bọc trang bằng `AdminShell` hoặc `TenantShell` theo role. Bỏ link "← Quay lại" và padding riêng của trang (shell đã lo).
+- Giữ `/notifications` là một route dùng chung (không tách thành 2 route) để link trong `NotificationBell` và `targetHref` không phải đổi.
+
+**Vì sao:** `app/notifications/` nằm ngoài route group nên mở thông báo là mất toàn bộ điều hướng. Shell không tự kiểm tra role — nơi dùng phải kiểm tra trước (layout route group dùng `requireRolePage`, `/notifications` dùng `getCurrentProfile`).
+**File liên quan:** `components/admin-shell.tsx`, `components/tenant-shell.tsx`, `app/(admin)/layout.tsx`, `app/(tenant)/layout.tsx`, `app/notifications/layout.tsx`, `app/notifications/page.tsx`.
+
+---
+
 ## 2026-11-30 — Bổ sung token màu Tailwind, bỏ xám lạnh (issue #2)
 
 - `tailwind.config.ts` thêm `brand-300/800`, `neutral-300/500/700/800` (tông ấm, nội suy từ các bước có sẵn), `warning-200/700`, `error-200/700`. Cập nhật bảng trong `.claude/skills/ui-design/references/palette.md`.

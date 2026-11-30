@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getCurrentProfile, HOME_PATH_BY_ROLE } from "@/lib/auth";
+import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NoInvitesIllustration } from "@/components/illustrations";
@@ -50,16 +49,9 @@ export default async function NotificationsPage() {
   }));
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 p-4 md:p-8">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-neutral-900">Thông báo</h1>
-        <Link
-          href={HOME_PATH_BY_ROLE[role]}
-          className="text-sm font-medium text-brand-700 hover:text-brand-600"
-        >
-          ← Quay lại
-        </Link>
-      </div>
+    // Padding/khung do AdminShell/TenantShell lo (app/notifications/layout.tsx).
+    <div className="mx-auto max-w-2xl space-y-6">
+      <h1 className="text-2xl font-semibold text-neutral-900">Thông báo</h1>
 
       {notifications.length === 0 ? (
         <EmptyState
