@@ -59,9 +59,14 @@ xem RLS.md § Lưu ý triển khai).
 - `markInvoicePaid(invoiceId)` — set `status = 'paid'` + `createNotification` type `invoice_paid`.
 
 ## Tenant — Meter input (`app/(tenant)/meter-input/actions.ts`)
-- `submitMeterReading(month, input)` — chỉ chạy nếu
-  `billing_config.allow_tenant_meter_input = true` cho phòng của user hiện tại; set `recorded_by = 'tenant'`.
-- `submitWaterReading(month, input)` — cùng điều kiện, chỉ khi `water_calc_type = 'per_m3'`.
+- `submitTenantReadings({ single?, indoor?, outdoor?, water? })` — mỗi field là `{ oldIndex, newIndex }`.
+  Chỉ chạy nếu `billing_config.allow_tenant_meter_input = true` cho phòng của user hiện tại.
+  **Không nhận `month` từ client**: server tự tính kỳ = `billingMonthFor(billing_day)` theo giờ VN
+  (cùng kỳ admin chốt). Chỉ số cũ lấy từ chỉ số mới kỳ trước (`previousNewIndex`), client chỉ được
+  tự điền khi chưa có kỳ trước. Từ chối nếu kỳ đó đã có hóa đơn, nếu chỉ số điện kỳ đó do admin
+  nhập, hoặc nếu `validateMeterReading` báo lỗi (mới < cũ, âm). Validate hết rồi mới ghi;
+  `recorded_by = 'tenant'`, upsert theo unique key. Sửa được nhiều lần tới khi có hóa đơn
+  (RLS migration 0008).
 
 ## Tenant — Extra fees (`app/(tenant)/extra-fees/actions.ts`)
 - `declareExtraFee(month, feeName, amount, note?)` — luôn tạo với `status = 'pending'`,

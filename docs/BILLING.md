@@ -129,9 +129,26 @@ billingMonthFor(billingDay, today) -> "YYYY-MM-01"
 normalizeBillingDay(day) -> kẹp về 1..28 (28 để tháng 2 cũng luôn có ngày này)
 ```
 
-Dùng ở hai nơi (không ảnh hưởng công thức tiền, chỉ chọn `month`):
-- Form "Tạo / cập nhật hóa đơn" ở `(admin)/rooms/[roomId]` — giá trị mặc định của ô tháng.
+`today` mặc định là `vietnamToday()` — ngày lịch ở Việt Nam (UTC+7), không phụ thuộc múi giờ
+của máy chạy code. Server (Vercel, UTC) và trình duyệt (giờ VN) nhờ đó luôn ra cùng một kỳ, kể cả
+00:00–07:00 giờ VN đúng ngày chốt.
+
+Dùng ở các nơi sau (không ảnh hưởng công thức tiền, chỉ chọn `month`):
+- Form "Tạo / cập nhật hóa đơn" và form nhập chỉ số ở `(admin)/rooms/[roomId]` — giá trị mặc định của ô tháng.
 - Dashboard admin — liệt kê phòng đã tới ngày chốt mà kỳ đó chưa có `invoices`.
+- Trang `/meter-input` của tenant và Server Action `submitTenantReadings` — kỳ tenant nhập chỉ số.
+- Cron `/api/cron/auto-invoice`.
+
+## 7c. Quy tắc nhập chỉ số
+
+Pure function trong `lib/billing/meter-reading.ts`, dùng chung admin + tenant:
+
+```
+previousNewIndex(rows, month) -> new_index của kỳ gần nhất trước `month` (rows đã lọc cùng loại đồng hồ), undefined nếu không có
+validateMeterReading(old, new) -> null nếu hợp lệ; lỗi nếu không phải số, âm, hoặc new < old
+```
+
+Tenant: ô "chỉ số cũ" tự điền bằng `previousNewIndex` và khoá lại; chỉ cho tự nhập khi chưa có kỳ trước.
 
 ## 8. Unit test bắt buộc (trước khi build UI — mục 9.4 PROJECT.md)
 
@@ -139,4 +156,5 @@ File `lib/billing/__tests__/`:
 - `calculate-electricity.test.ts`: phòng thường có thuế; 2 đồng hồ + phụ thu (mặt bằng); 2 đồng hồ + thuế (phòng thường 2 đồng hồ); trường hợp cả hai = 0.
 - `calculate-water.test.ts`: cả 3 loại `per_person` / `fixed` / `per_m3`.
 - `generate-invoice.test.ts`: tổng hợp đầy đủ, có/không extra_fees pending bị loại, upsert khi đã có invoice unpaid, chặn khi invoice đã paid.
-- `billing-cycle.test.ts`: kẹp `billing_day`, kỳ trước/sau ngày chốt, lùi qua mốc năm.
+- `billing-cycle.test.ts`: kẹp `billing_day`, kỳ trước/sau ngày chốt, lùi qua mốc năm, `vietnamToday` (00:00–07:00 giờ VN, qua năm).
+- `meter-reading.test.ts`: chỉ số cũ lấy từ kỳ trước gần nhất, validate chỉ số.

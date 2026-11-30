@@ -5,18 +5,13 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { formatMonthLabel } from "@/lib/utils";
 import { billingMonthFor } from "@/lib/billing/billing-cycle";
+import { previousNewIndex } from "@/lib/billing/meter-reading";
 import type { Database, WaterCalcType } from "@/types/database";
 import { upsertMeterReadingAsAdmin, upsertWaterReadingAsAdmin } from "./actions";
 
 type MeterReading = Database["public"]["Tables"]["meter_readings"]["Row"];
 type WaterReading = Database["public"]["Tables"]["water_readings"]["Row"];
 
-/** Chỉ số cũ gợi ý: chỉ số mới của tháng gần nhất trước `month` cùng loại đồng hồ. */
-function previousNewIndex<T extends { month: string; new_index: number }>(rows: T[], month: string) {
-  return rows
-    .filter((r) => r.month < month)
-    .sort((a, b) => b.month.localeCompare(a.month))[0]?.new_index;
-}
 
 export function MeterReadingSection({
   roomId,
