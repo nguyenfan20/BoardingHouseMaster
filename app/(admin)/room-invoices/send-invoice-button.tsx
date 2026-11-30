@@ -21,7 +21,7 @@ export function SendInvoiceButton({ invoiceId }: { invoiceId: string }) {
   }
 
   return (
-    <Button type="button" variant="secondary" isLoading={isPending} onClick={handleSend} className="min-w-0 px-3 py-1.5">
+    <Button type="button" variant="secondary" isLoading={isPending} onClick={handleSend} compact>
       Gửi
     </Button>
   );

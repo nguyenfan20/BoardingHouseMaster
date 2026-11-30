@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { billingCycleDate, billingMonthFor, isInvoiceOverdue, normalizeBillingDay, vietnamToday } from "../billing-cycle";
+import {
+  billingCycleDate,
+  billingMonthFor,
+  invoiceDueDate,
+  isInvoiceOverdue,
+  normalizeBillingDay,
+  vietnamToday,
+} from "../billing-cycle";
 
 describe("normalizeBillingDay", () => {
   it("kẹp về khoảng 1..31", () => {
@@ -96,5 +103,27 @@ describe("isInvoiceOverdue", () => {
 
   it("đã thanh toán thì không bao giờ quá hạn", () => {
     expect(isInvoiceOverdue({ month: "2026-01-01", status: "paid" }, 10, new Date(2026, 11, 10))).toBe(false);
+  });
+});
+
+describe("invoiceDueDate", () => {
+  const ymd = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()];
+
+  it("ngày chốt của tháng kế tiếp", () => {
+    expect(ymd(invoiceDueDate("2026-11-01", 10))).toEqual([2026, 12, 10]);
+  });
+
+  it("qua năm", () => {
+    expect(ymd(invoiceDueDate("2026-12-01", 5))).toEqual([2027, 1, 5]);
+  });
+
+  it("tháng kế tiếp ngắn hơn ngày chốt → ngày cuối tháng", () => {
+    expect(ymd(invoiceDueDate("2027-01-01", 31))).toEqual([2027, 2, 28]);
+  });
+
+  it("khớp isInvoiceOverdue: đúng ngày hạn là quá hạn, hôm trước thì chưa", () => {
+    const inv = { month: "2026-11-01", status: "unpaid" };
+    expect(isInvoiceOverdue(inv, 10, new Date(2026, 11, 9))).toBe(false);
+    expect(isInvoiceOverdue(inv, 10, invoiceDueDate("2026-11-01", 10))).toBe(true);
   });
 });

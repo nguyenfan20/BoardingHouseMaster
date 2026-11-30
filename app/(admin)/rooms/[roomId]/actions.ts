@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { buildRegisterUrl, generateInviteToken, INVITE_EXPIRY_DAYS } from "@/lib/invites";
 import { calculateInvoice, type CalculateInvoiceInput } from "@/lib/billing/generate-invoice";
 import type { ExtraFeeItem } from "@/lib/billing/types";
-import { buildVietQrUrl } from "@/lib/vietqr";
+import { buildTransferContent, buildVietQrUrl } from "@/lib/vietqr";
 import { createNotification } from "@/lib/notifications";
 import { formatMonthLabel } from "@/lib/utils";
 import type { Json, MeterType } from "@/types/database";
@@ -247,7 +247,7 @@ export async function generateInvoiceForRoom(roomId: string, month: string): Pro
         accountNo: bankInfo.account_no,
         accountName: bankInfo.account_name,
         amount: breakdown.totalAmount,
-        addInfo: "Chuyen khoan qua QR",
+        addInfo: buildTransferContent(room.name, month),
       })
     : null;
 

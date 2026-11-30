@@ -4,7 +4,9 @@ import { getCurrentProfile } from "@/lib/auth";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/badge";
 import { NoInvoicesIllustration } from "@/components/illustrations";
-import { formatMonthLabel } from "@/lib/utils";
+import { cn, formatMonthLabel } from "@/lib/utils";
+import { dueLabelFor } from "@/lib/payment";
+import { FOCUS_RING } from "@/components/ui/styles";
 import { StatCard, MiniBarChart } from "@/components/tenant-dashboard-charts";
 import type { TrendData, BarChartData } from "@/components/tenant-dashboard-charts";
 import type { InvoiceBreakdown } from "@/lib/billing/types";
@@ -53,7 +55,7 @@ export default async function TenantInvoicesPage() {
     .order("month", { ascending: false });
 
   // Fetch meter history (last 6 months) for charts
-  const [{ data: meterReadings }, { data: waterReadings }] = await Promise.all([
+  const [{ data: meterReadings }, { data: waterReadings }, { data: config }] = await Promise.all([
     roomId
       ? supabase
           .from("meter_readings")
@@ -70,6 +72,9 @@ export default async function TenantInvoicesPage() {
           .order("month", { ascending: false })
           .limit(6)
       : Promise.resolve({ data: [] as never[] }),
+    roomId
+      ? supabase.from("billing_config").select("billing_day").eq("room_id", roomId).maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
 
   // ── Build trend data from invoices ─────────────────────────────────────────
@@ -160,12 +165,91 @@ export default async function TenantInvoicesPage() {
       : null;
 
   // ── Unpaid invoices ────────────────────────────────────────────────────────
-  const unpaidInvoices = invoices?.filter((inv) => inv.status === "unpaid") ?? [];
+  // Cũ nhất trước: trả nợ cũ trước, và hóa đơn quá hạn nổi lên đầu.
+  const unpaidInvoices = (invoices?.filter((inv) => inv.status === "unpaid") ?? []).sort((a, b) =>
+    a.month.localeCompare(b.month)
+  );
+  const unpaidTotal = unpaidInvoices.reduce((sum, inv) => sum + inv.total_amount, 0);
+  const billingDay = config?.billing_day ?? 1;
   const paidInvoices = invoices?.filter((inv) => inv.status === "paid") ?? [];
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold text-neutral-900">Trang chủ</h1>
+      <h1 className="sr-only">Trang chủ</h1>
+
+      {/* ── Cần thanh toán: hero clay (skill ui-design §2), thông tin quan trọng nhất của tenant (issue #9) ── */}
+      <section
+        aria-labelledby="can-thanh-toan"
+        className="relative overflow-hidden rounded-3xl bg-brand-50 px-6 py-10 print:hidden"
+      >
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 bg-brand-100 opacity-70 sm:h-40 sm:w-40"
+          style={{
+            borderRadius: "70% 30% 50% 50% / 30% 60% 40% 70%",
+            boxShadow: "6px 6px 12px rgba(84,107,65,.12), inset 2px 2px 6px rgba(255,255,255,.65)",
+          }}
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -bottom-8 -left-6 h-20 w-20 bg-brand-200 opacity-50 sm:h-28 sm:w-28"
+          style={{
+            borderRadius: "40% 60% 70% 30% / 40% 50% 60% 50%",
+            boxShadow: "4px 4px 10px rgba(84,107,65,.10), inset 1px 1px 4px rgba(255,255,255,.6)",
+          }}
+        />
+
+        <div className="relative z-10">
+          <p id="can-thanh-toan" className="text-sm font-medium uppercase tracking-widest text-brand-600">
+            Cần thanh toán
+          </p>
+          {unpaidInvoices.length === 0 ? (
+            <div className="mt-2">
+              <p className="text-2xl font-bold text-neutral-900">Không có khoản nào cần trả</p>
+              <p className="mt-1 text-sm text-neutral-600">
+                {invoices && invoices.length > 0
+                  ? "Bạn đã thanh toán hết các hóa đơn. Hóa đơn kỳ sau sẽ hiện ở đây."
+                  : "Hóa đơn hằng tháng sẽ hiện ở đây sau khi quản lý tạo."}
+              </p>
+            </div>
+          ) : (
+            <>
+              <p className="mt-2 text-4xl font-extrabold text-neutral-900">
+                {unpaidTotal.toLocaleString("vi-VN")} <span className="text-2xl font-bold">đ</span>
+              </p>
+              <ul className="mt-4 space-y-2">
+                {unpaidInvoices.map((inv) => {
+                  const due = dueLabelFor(inv, billingDay);
+                  return (
+                    <li key={inv.id} className="flex flex-col gap-3 rounded-xl bg-white/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-neutral-900">
+                          Kỳ {formatMonthLabel(inv.month)}
+                          {unpaidInvoices.length > 1 && (
+                            <span className="font-normal text-neutral-600"> · {inv.total_amount.toLocaleString("vi-VN")} đ</span>
+                          )}
+                        </p>
+                        <p className={cn("mt-0.5 text-sm", due.overdue ? "font-medium text-error-600" : "text-neutral-600")}>
+                          {due.text}
+                        </p>
+                      </div>
+                      <Link
+                        href={`/invoices/${inv.id}`}
+                        className={cn(
+                          "inline-flex shrink-0 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-medium text-white transition-colors duration-150 ease-out hover:bg-brand-700 active:bg-brand-700",
+                          FOCUS_RING
+                        )}
+                      >
+                        Xem QR &amp; thanh toán
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </div>
+      </section>
 
       {/* ── Stats row ──────────────────────────────────────────────────────── */}
       {statCards.length > 0 && (
@@ -182,20 +266,6 @@ export default async function TenantInvoicesPage() {
           {electricChartItems.length > 0 && <MiniBarChart data={electricChart} />}
           {waterChart && <MiniBarChart data={waterChart} />}
         </div>
-      )}
-
-      {/* ── Unpaid invoices (prominent) ────────────────────────────────────── */}
-      {unpaidInvoices.length > 0 && (
-        <section>
-          <h2 className="mb-3 text-sm font-semibold text-neutral-900">
-            Chưa thanh toán ({unpaidInvoices.length})
-          </h2>
-          <ul className="space-y-2">
-            {unpaidInvoices.map((invoice) => (
-              <InvoiceRow key={invoice.id} invoice={invoice} highlight />
-            ))}
-          </ul>
-        </section>
       )}
 
       {/* ── All invoices ───────────────────────────────────────────────────── */}

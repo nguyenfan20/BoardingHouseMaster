@@ -19,6 +19,21 @@ Format mỗi entry:
 
 ---
 
+## 2026-11-30 — Trang chủ tenant "Cần thanh toán", QR + thông tin chuyển khoản có Copy (issue #9)
+
+- Trang chủ tenant (`/invoices`) mở đầu bằng hero clay **Cần thanh toán**: tổng tiền còn nợ (chữ lớn), từng hóa đơn chưa trả (cũ nhất trước) với kỳ, hạn đóng / "Quá hạn từ …" (đỏ) và nút "Xem QR & thanh toán". Không nợ → "Không có khoản nào cần trả". Biểu đồ/thẻ số xuống dưới. Bỏ mục "Chưa thanh toán" riêng.
+- Chi tiết hóa đơn chưa trả: `components/payment-panel.tsx` lên trước bảng tính tiền — số tiền, hạn đóng, QR, nút **Lưu ảnh QR** (tải blob, CORS lỗi thì mở tab mới), và ngân hàng / STK / chủ TK / số tiền / nội dung, mỗi dòng có **Copy** (`components/copy-button.tsx` + toast). QR lỗi → ẩn ảnh, báo "Không tải được mã QR", vẫn còn phần chữ. Bắt cả lỗi xảy ra **trước khi hydrate** (kiểm tra `complete && naturalWidth === 0` khi mount) — chỉ `onError` thì bị lỡ.
+- Thông tin chuyển khoản đọc ngược từ `qr_url` đã lưu (`parseVietQrUrl`, `lib/payment.ts → transferInfoFor`) để chữ luôn khớp mã QR; hóa đơn không có QR thì lấy `bank_info` hiện tại.
+- Nội dung chuyển khoản của QR mới: `buildTransferContent(tên phòng, kỳ)` → "Phong 101 T11 2026" (không dấu, ≤ 25 ký tự) thay cho "Chuyen khoan qua QR" cố định — chủ nhà nhìn sao kê biết tiền phòng nào, kỳ nào. Hóa đơn cũ giữ nội dung cũ cho tới khi tạo lại.
+- Hạn đóng = `invoiceDueDate` (ngày chốt kỳ kế tiếp, mới trong `billing-cycle.ts`), cùng mốc với "quá hạn" của #8; nhãn từ `dueLabelFor` (`lib/payment.ts`). Có test.
+- `InvoiceCard`: dòng điện "Tiền điện — 100 kWh × 3.500 đ" + dòng phụ "Chỉ số 1.640 → 1.740" (2 đồng hồ: trong/ngoài). Prop `qrOnlyWhenPrinting` — khi đã có PaymentPanel, QR trong thẻ chỉ hiện lúc in.
+- Nút "Tải hóa đơn (PDF)" trên mobile thu thành icon + "PDF". `Button` thêm prop `compact` (bỏ `min-w-[6rem]`; `cn` không merge class nên truyền `min-w-0` không đè được).
+
+**Vì sao:** tenant mở app chủ yếu để trả tiền nhưng phải qua biểu đồ và thêm một lần bấm mới thấy QR, QR nằm dưới bảng chi tiết, và tenant hay mở app trên chính điện thoại dùng để chuyển khoản nên không quét được QR.
+**File liên quan:** `app/(tenant)/invoices/page.tsx`, `app/(tenant)/invoices/[invoiceId]/{page,download-invoice-button}.tsx`, `components/{payment-panel,copy-button,invoice-card}.tsx`, `components/ui/button.tsx`, `lib/{vietqr,payment}.ts`, `lib/billing/billing-cycle.ts`, `lib/__tests__/{vietqr,payment}.test.ts`, `app/(admin)/rooms/[roomId]/actions.ts`, `app/api/cron/auto-invoice/route.ts`, `docs/SERVER_ACTIONS.md`.
+
+---
+
 ## 2026-11-30 — Dashboard admin: "Còn phải thu", Việc cần làm, menu nhóm + badge (issue #8)
 
 - Dashboard mở đầu bằng hero clay nhỏ (skill §2): lời chào + số việc cần làm + thẻ **Còn phải thu** (tổng `total_amount` mọi hóa đơn `unpaid`, số phòng, số hóa đơn) link tới `/room-invoices?status=unpaid`.

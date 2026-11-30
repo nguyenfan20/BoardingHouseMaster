@@ -59,3 +59,15 @@ export function isInvoiceOverdue(
 ): boolean {
   return invoice.status === "unpaid" && invoice.month < billingMonthFor(billingDay, today);
 }
+
+/**
+ * Hạn đóng tiền của hóa đơn kỳ `month`: ngày chốt của kỳ KẾ TIẾP (kẹp về ngày cuối tháng nếu
+ * tháng đó ngắn hơn). Trả về trước hạn này thì chưa quá hạn — cùng mốc với isInvoiceOverdue.
+ */
+export function invoiceDueDate(month: string, billingDay: number): Date {
+  const [y, m] = month.split("-").map(Number);
+  const day = normalizeBillingDay(billingDay);
+  // m là tháng 1-based của kỳ hóa đơn → tháng kế tiếp (0-based) chính là m.
+  const daysInNextMonth = new Date(y, m + 1, 0).getDate();
+  return new Date(y, m, Math.min(day, daysInNextMonth));
+}
