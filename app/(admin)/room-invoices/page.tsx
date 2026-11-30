@@ -70,7 +70,7 @@ export default async function AdminInvoicesPage() {
                 <Link href={`/room-invoices/${inv.id}`} className="text-sm font-medium text-brand-700 hover:text-brand-600">
                   Xem
                 </Link>
-                {inv.total > 0 && inv.seen < inv.total && <SendInvoiceButton invoiceId={inv.id} />}
+                {inv.status === "unpaid" && inv.total > 0 && inv.seen < inv.total && <SendInvoiceButton invoiceId={inv.id} />}
               </div>
             </li>
           ))}

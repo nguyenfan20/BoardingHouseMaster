@@ -21,6 +21,9 @@ export async function sendInvoiceToUnseenTenants(invoiceId: string): Promise<{ s
     .eq("id", invoiceId)
     .single();
   if (!invoice) return { success: false, sent: 0, error: "Không tìm thấy hóa đơn." };
+  if (invoice.status !== "unpaid") {
+    return { success: false, sent: 0, error: "Hóa đơn đã thanh toán, không cần gửi lại." };
+  }
 
   const [{ data: tenants }, { data: seen }] = await Promise.all([
     supabase.from("users").select("id").eq("room_id", invoice.room_id).eq("role", "tenant"),

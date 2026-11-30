@@ -15,12 +15,13 @@ export interface TrendData {
 function formatDelta(current: number, previous: number | null): { text: string; type: "up" | "down" | "same" | "new" } {
   if (previous === null) return { text: "Chưa có dữ liệu tháng trước", type: "new" };
   if (previous === 0 && current === 0) return { text: "Không đổi", type: "same" };
-  if (previous === 0) return { text: `+${current}`, type: "up" };
+  const fmt = (n: number) => n.toLocaleString("vi-VN");
+  if (previous === 0) return { text: `+${fmt(current)}`, type: "up" };
   const diff = current - previous;
   const pct = Math.round((diff / previous) * 100);
   if (diff === 0) return { text: "Không đổi", type: "same" };
-  if (diff > 0) return { text: `+${diff} (${pct > 0 ? "+" : ""}${pct}%)`, type: "up" };
-  return { text: `${diff} (${pct}%)`, type: "down" };
+  if (diff > 0) return { text: `+${fmt(diff)} (${pct > 0 ? "+" : ""}${pct}%)`, type: "up" };
+  return { text: `${fmt(diff)} (${pct}%)`, type: "down" };
 }
 
 // ── Stat Card ────────────────────────────────────────────────────────────────
