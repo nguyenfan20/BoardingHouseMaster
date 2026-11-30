@@ -60,7 +60,7 @@ export function LiveDateTime({
   if (variant === "card") {
     return (
       <div
-        className={`inline-flex items-center gap-2 rounded-full border border-brand-200/70 bg-brand-50/80 px-3.5 py-1 text-xs font-medium text-brand-800 shadow-xs backdrop-blur-xs ${className}`}
+        className={`inline-flex items-center gap-2 rounded-full border border-brand-200/70 bg-brand-50/80 px-3.5 py-1 text-xs font-medium text-brand-800 ${className}`}
       >
         <span className="inline-flex h-2 w-2 rounded-full bg-brand-600" />
         <span>
@@ -97,7 +97,7 @@ export function LiveDateTime({
   // Header variant (default)
   return (
     <div
-      className={`inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50/90 px-3 py-1 text-xs font-medium text-brand-800 shadow-xs transition-colors hover:bg-brand-100/70 ${className}`}
+      className={`inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50/90 px-3 py-1 text-xs font-medium text-brand-800 transition-colors hover:bg-brand-100/70 ${className}`}
     >
       <span className="inline-flex h-2 w-2 rounded-full bg-brand-600" />
       <span className="hidden sm:inline">

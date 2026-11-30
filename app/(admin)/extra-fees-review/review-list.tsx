@@ -50,7 +50,7 @@ export function ReviewList({ fees, roomNameById }: { fees: ExtraFee[]; roomNameB
         {items.map((fee) => {
           const isDeclared = fee.status === "declared";
           return (
-            <li key={fee.id} className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 shadow-xs">
+            <li key={fee.id} className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">

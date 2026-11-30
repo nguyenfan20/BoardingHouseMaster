@@ -47,7 +47,7 @@ export default async function TenantParkingPage() {
                 {upcoming.map((r) => (
                   <li
                     key={r.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm shadow-xs"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm"
                   >
                     <div>
                       <p className="font-semibold text-neutral-900">{r.plate_number}</p>

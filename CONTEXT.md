@@ -19,6 +19,17 @@ Format mỗi entry:
 
 ---
 
+## 2026-11-30 — Bổ sung token màu Tailwind, bỏ xám lạnh (issue #2)
+
+- `tailwind.config.ts` thêm `brand-300/800`, `neutral-300/500/700/800` (tông ấm, nội suy từ các bước có sẵn), `warning-200/700`, `error-200/700`. Cập nhật bảng trong `.claude/skills/ui-design/references/palette.md`.
+- Bỏ `shadow-xs` (Tailwind 3.4 không có; card đã có border nên không cần shadow) và `backdrop-blur-xs`.
+- Placeholder của `Input` đổi `neutral-400` → `neutral-500` (`#79705E`, 4.9:1 trên nền trắng, đạt WCAG AA); `neutral-400` giờ chỉ dùng cho chữ disabled/trang trí.
+
+**Vì sao:** 8 class màu/shadow không sinh CSS, còn `neutral-300/500/700/800` rơi về xám lạnh mặc định của Tailwind (VD `#737373`), lệch palette ấm. Đã kiểm tra bằng script quét mọi class màu/shadow/blur trong `app/` + `components/` rồi so với CSS Tailwind sinh ra: 0 class thiếu, 0 giá trị xám mặc định.
+**File liên quan:** `tailwind.config.ts`, `.claude/skills/ui-design/references/palette.md`, `.claude/skills/ui-design/references/components.md`, `components/ui/input.tsx`, `components/live-date-time.tsx`, `app/(tenant)/parking/page.tsx`, `app/(tenant)/extra-fees/page.tsx`, `app/(admin)/extra-fees-review/review-list.tsx`.
+
+---
+
 ## 2026-11-30 — Header mobile gọn lại, bỏ đồng hồ chạy giây (issue #1)
 
 - Header tenant trên mobile chỉ còn logo + tên nhà (1 dòng, `truncate`) + chuông thông báo. Bỏ `LiveDateTime` khỏi header tenant. Nút "Đăng xuất" chuyển vào trang Hồ sơ (`/profile`); ở `md+` header vẫn giữ nút này.

@@ -31,7 +31,7 @@ export default async function TenantExtraFeesPage() {
             {fees.map((fee) => (
               <li
                 key={fee.id}
-                className="rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm shadow-xs"
+                className="rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm"
               >
                 <p className="font-semibold text-neutral-900">{fee.fee_name}</p>
                 <p className="mt-0.5 text-xs text-neutral-500">
