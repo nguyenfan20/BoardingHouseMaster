@@ -39,6 +39,8 @@ xem RLS.md § Lưu ý triển khai).
 
 ## Admin — Bank info (`app/(admin)/bank-info/actions.ts`)
 - `upsertBankInfo(input)`
+- `updateMyContact(fullName, phone)` — admin sửa họ tên/SĐT của chính mình (`users`), hiển thị
+  cho tenant ở trang Hồ sơ làm "Liên hệ chủ nhà" (nút Gọi/Zalo).
 
 ## Admin — Extra fees duyệt (`app/(admin)/extra-fees-review/actions.ts`)
 - `listPendingExtraFees()`
@@ -74,6 +76,9 @@ xem RLS.md § Lưu ý triển khai).
 - `declareExtraFee(month, feeName, amount, note?)` — luôn tạo với `status = 'pending'`,
   `created_by = auth.uid()`.
 - `listMyExtraFees()` — xem trạng thái các fee mình đã khai (pending/approved/rejected).
+- `cancelMyExtraFee(feeId)` — xoá fee do chính mình khai khi còn `declared`/`pending` (RLS
+  migration 0009). `declareExtraFee` gửi thông báo cho admin, tìm admin qua `lib/people.ts →
+  getAdminIds` (service role) vì RLS không cho tenant đọc dòng admin trong `users`.
 
 ## Tenant — Invoices (`app/(tenant)/invoices/actions.ts`)
 - `listMyInvoices()`

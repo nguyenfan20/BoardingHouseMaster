@@ -233,3 +233,11 @@ Thông báo cho tenant/admin khi extra_fee được duyệt/từ chối, hóa đ
     UPDATE của `meter_readings`/`water_readings`: migration
     `0008_tenant_update_readings_until_invoiced.sql` cho tenant sửa dòng của phòng mình khi kỳ đó
     chưa có `invoices` (xem docs/RLS.md § meter_readings).
+
+## Quyết định (2026-11-30 — issue #10, tenant: phụ phí + hồ sơ)
+
+11. **Tenant hủy phụ phí đang chờ**: không thêm cột/trạng thái `cancelled` — hủy = xoá dòng
+    `extra_fees` (chưa có quyết định của admin nên không cần giữ lịch sử). Migration
+    `0009_extra_fees_tenant_cancel.sql` thêm policy DELETE cho tenant (docs/RLS.md § extra_fees).
+12. **Liên hệ chủ nhà = `users.phone` của admin**, không thêm cột/bảng; admin sửa ở trang Ngân hàng.
+    Tenant thấy họ tên người cùng phòng (không SĐT) — đọc qua `lib/people.ts` (service role).

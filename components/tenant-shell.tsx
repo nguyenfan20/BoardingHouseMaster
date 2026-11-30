@@ -4,8 +4,31 @@
 import { NotificationBell } from "@/components/notification-bell";
 import { TenantNav, TenantTopTabs } from "@/components/tenant-nav";
 import { SignOutButton } from "@/components/sign-out-button";
+import { getCurrentProfile } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
 
-export function TenantShell({ children }: { children: React.ReactNode }) {
+/** Phòng có cho tenant tự nhập chỉ số không — quyết định có hiện mục "Chỉ số" trên menu. */
+async function canInputMeter(): Promise<boolean> {
+  try {
+    const result = await getCurrentProfile();
+    const roomId = result?.profile.room_id;
+    if (!roomId) return false;
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("billing_config")
+      .select("allow_tenant_meter_input")
+      .eq("room_id", roomId)
+      .maybeSingle();
+    return data?.allow_tenant_meter_input ?? false;
+  } catch {
+    // Lỗi đọc cấu hình: vẫn hiện mục — trang /meter-input tự báo nếu không được phép.
+    return true;
+  }
+}
+
+export async function TenantShell({ children }: { children: React.ReactNode }) {
+  const showMeterInput = await canInputMeter();
+
   return (
     <div className="min-h-screen bg-neutral-50 pb-20 md:pb-8 print:bg-white print:pb-0">
       <header className="sticky top-0 z-20 border-b border-neutral-200 bg-white/95 backdrop-blur-sm print:hidden">
@@ -28,13 +51,13 @@ export function TenantShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <div className="mx-auto max-w-2xl px-4 sm:px-6">
-          <TenantTopTabs />
+          <TenantTopTabs showMeterInput={showMeterInput} />
         </div>
       </header>
 
       <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6 print:max-w-none print:p-0">{children}</main>
 
-      <TenantNav />
+      <TenantNav showMeterInput={showMeterInput} />
     </div>
   );
 }
