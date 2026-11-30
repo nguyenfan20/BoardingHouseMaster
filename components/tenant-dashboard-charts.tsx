@@ -2,7 +2,7 @@
 
 // Chart component cho tenant dashboard — dùng CSS thuần, không cần thư viện bên ngoài.
 
-import { cn } from "@/lib/utils";
+import { cn, formatMonthLabel } from "@/lib/utils";
 
 export interface TrendData {
   label: string;
@@ -65,49 +65,72 @@ export function StatCard({ data }: { data: TrendData }) {
 
 export interface BarChartData {
   label: string;
-  items: { month: string; value: number }[];
+  /** value = null: tháng chưa có dữ liệu (khác với 0) — vẽ cột rỗng nét đứt, tooltip "Chưa có dữ liệu". */
+  items: { month: string; value: number | null }[];
   unit: string;
   barColor: string; // tailwind color class like "bg-brand-500"
 }
 
+/** "2026-11-01" → "11/26" — đủ ngắn cho trục, vẫn phân biệt được năm. */
+function shortMonthLabel(month: string) {
+  return `${month.slice(5, 7)}/${month.slice(2, 4)}`;
+}
+
 export function MiniBarChart({ data }: { data: BarChartData }) {
-  const maxValue = Math.max(...data.items.map((d) => d.value), 1);
+  const values = data.items.map((d) => d.value ?? 0);
+  const maxValue = Math.max(...values, 1);
+  const last = data.items[data.items.length - 1];
 
   return (
     <div className="rounded-xl border border-neutral-200 bg-white p-4">
       <p className="text-xs font-medium text-neutral-600">{data.label}</p>
       {data.items.length === 0 ? (
-        <p className="mt-4 text-sm text-neutral-400">Chưa có dữ liệu</p>
+        <p className="mt-4 text-sm text-neutral-500">Chưa có dữ liệu</p>
       ) : (
-        <div className="mt-3 flex items-end gap-1.5" style={{ height: 100 }}>
-          {data.items.map((item, i) => {
-            const heightPct = maxValue > 0 ? (item.value / maxValue) * 100 : 0;
-            const isLast = i === data.items.length - 1;
-            return (
-              <div key={item.month} className="group relative flex flex-1 flex-col items-center justify-end" style={{ height: "100%" }}>
-                {/* Tooltip */}
-                <div className="pointer-events-none absolute -top-8 z-10 hidden rounded-xl bg-neutral-900 px-2 py-1 text-xs text-white shadow-sm group-hover:block whitespace-nowrap">
-                  {item.value.toLocaleString("vi-VN")} {data.unit}
-                </div>
-                {/* Bar */}
+        <>
+          {/* Giá trị kỳ mới nhất — đọc được ngay, không cần hover */}
+          <p className="mt-1 text-lg font-semibold text-neutral-900">
+            {last.value === null ? "—" : last.value.toLocaleString("vi-VN")}{" "}
+            <span className="text-xs font-medium text-neutral-500">
+              {data.unit} · {formatMonthLabel(last.month)}
+            </span>
+          </p>
+          <div className="mt-3 flex items-end gap-1.5" style={{ height: 100 }}>
+            {data.items.map((item, i) => {
+              const heightPct = item.value ? (item.value / maxValue) * 100 : 0;
+              const isLast = i === data.items.length - 1;
+              const valueText =
+                item.value === null ? "Chưa có dữ liệu" : `${item.value.toLocaleString("vi-VN")} ${data.unit}`;
+              return (
                 <div
-                  className={cn(
-                    "w-full max-w-[28px] rounded-t-md transition-all duration-500 ease-out",
-                    isLast ? data.barColor : "bg-neutral-200"
+                  key={item.month}
+                  tabIndex={0}
+                  aria-label={`Tháng ${formatMonthLabel(item.month)}: ${valueText}`}
+                  className="group relative flex h-full flex-1 flex-col items-center justify-end rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                >
+                  {/* Tooltip: hover chuột hoặc focus bằng bàn phím */}
+                  <div
+                    role="tooltip"
+                    className="pointer-events-none absolute -top-8 z-10 hidden whitespace-nowrap rounded-xl bg-neutral-900 px-2 py-1 text-xs text-white shadow-sm group-hover:block group-focus-visible:block"
+                  >
+                    {formatMonthLabel(item.month)}: {valueText}
+                  </div>
+                  {item.value === null ? (
+                    <div className="h-[8%] w-full max-w-[28px] rounded-t-md border border-dashed border-neutral-300" />
+                  ) : (
+                    <div
+                      className={cn("w-full max-w-[28px] rounded-t-md", isLast ? data.barColor : "bg-neutral-200")}
+                      style={{ height: `${Math.max(heightPct, 4)}%` }}
+                    />
                   )}
-                  style={{
-                    height: `${Math.max(heightPct, 4)}%`,
-                    animationDelay: `${i * 80}ms`,
-                  }}
-                />
-                {/* Month label */}
-                <p className={cn("mt-1.5 text-[10px]", isLast ? "font-semibold text-neutral-900" : "text-neutral-400")}>
-                  {item.month.slice(5, 7)}
-                </p>
-              </div>
-            );
-          })}
-        </div>
+                  <p className={cn("mt-1.5 text-[10px]", isLast ? "font-semibold text-neutral-900" : "text-neutral-500")}>
+                    {shortMonthLabel(item.month)}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </>
       )}
     </div>
   );

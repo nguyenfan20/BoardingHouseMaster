@@ -150,11 +150,19 @@ validateMeterReading(old, new) -> null nếu hợp lệ; lỗi nếu không ph�
 
 Tenant: ô "chỉ số cũ" tự điền bằng `previousNewIndex` và khoá lại; chỉ cho tự nhập khi chưa có kỳ trước.
 
+## 7d. Hóa đơn quá hạn
+
+Schema không có cột hạn thanh toán. Quy ước: hóa đơn **quá hạn** khi còn `unpaid` mà phòng đã
+sang kỳ chốt mới — `isInvoiceOverdue(invoice, billingDay, today)` trong
+`lib/billing/billing-cycle.ts`, tức `invoice.month < billingMonthFor(billingDay, today)`.
+VD chốt ngày 10: hóa đơn kỳ 11/2026 chưa trả sẽ thành quá hạn từ 10/12/2026. Dùng ở khối
+"Việc cần làm" trên dashboard admin; không ảnh hưởng số tiền.
+
 ## 8. Unit test bắt buộc (trước khi build UI — mục 9.4 PROJECT.md)
 
 File `lib/billing/__tests__/`:
 - `calculate-electricity.test.ts`: phòng thường có thuế; 2 đồng hồ + phụ thu (mặt bằng); 2 đồng hồ + thuế (phòng thường 2 đồng hồ); trường hợp cả hai = 0.
 - `calculate-water.test.ts`: cả 3 loại `per_person` / `fixed` / `per_m3`.
 - `generate-invoice.test.ts`: tổng hợp đầy đủ, có/không extra_fees pending bị loại, upsert khi đã có invoice unpaid, chặn khi invoice đã paid.
-- `billing-cycle.test.ts`: kẹp `billing_day`, kỳ trước/sau ngày chốt, lùi qua mốc năm, `vietnamToday` (00:00–07:00 giờ VN, qua năm).
+- `billing-cycle.test.ts`: kẹp `billing_day`, kỳ trước/sau ngày chốt, lùi qua mốc năm, `vietnamToday` (00:00–07:00 giờ VN, qua năm), `isInvoiceOverdue`.
 - `meter-reading.test.ts`: chỉ số cũ lấy từ kỳ trước gần nhất, validate chỉ số.

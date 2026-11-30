@@ -46,3 +46,16 @@ export function billingCycleDate(billingDay: number, today = vietnamToday()): Da
   const daysInMonth = new Date(y, m, 0).getDate();
   return new Date(y, m - 1, Math.min(day, daysInMonth));
 }
+
+/**
+ * Hóa đơn "quá hạn": còn `unpaid` trong khi phòng đã sang kỳ chốt mới — tức kỳ của hóa đơn
+ * nhỏ hơn kỳ đang chốt `billingMonthFor(billingDay, today)`. Schema không có hạn thanh toán
+ * riêng nên mốc là ngày chốt kỳ kế tiếp (docs/BILLING.md § 7d).
+ */
+export function isInvoiceOverdue(
+  invoice: { month: string; status: string },
+  billingDay: number,
+  today = vietnamToday()
+): boolean {
+  return invoice.status === "unpaid" && invoice.month < billingMonthFor(billingDay, today);
+}

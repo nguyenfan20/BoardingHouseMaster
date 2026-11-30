@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AdminNav } from "@/components/admin-nav";
+import { AdminNav, type AdminNavBadges } from "@/components/admin-nav";
 import { SignOutButton } from "@/components/sign-out-button";
 
 /**
@@ -9,7 +9,7 @@ import { SignOutButton } from "@/components/sign-out-button";
  * đăng xuất) — sidebar bị `hidden` ở mobile nên thứ gì chỉ nằm trong sidebar là mất hẳn trên
  * điện thoại (cùng lỗi đã sửa cho tenant, xem CONTEXT.md 2026-08-31).
  */
-export function AdminMobileMenu({ userName }: { userName?: string }) {
+export function AdminMobileMenu({ userName, badges }: { userName?: string; badges?: AdminNavBadges }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -31,7 +31,7 @@ export function AdminMobileMenu({ userName }: { userName?: string }) {
           <div className="fixed inset-0 z-20 bg-neutral-900/30" onClick={() => setOpen(false)} />
           <div className="fixed inset-y-0 left-0 z-30 flex w-64 flex-col bg-white p-4 shadow-sm">
             <div className="mb-6 px-3 text-base font-semibold text-neutral-900">86A Nguyễn Duy</div>
-            <AdminNav onNavigate={() => setOpen(false)} />
+            <AdminNav onNavigate={() => setOpen(false)} badges={badges} />
             <div className="mt-auto space-y-1 border-t border-neutral-200 pt-4">
               <p className="truncate px-3 text-sm text-neutral-600">{userName ?? "Admin"}</p>
               <SignOutButton />
