@@ -25,6 +25,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             "placeholder:text-neutral-500",
             "focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent",
             "disabled:bg-neutral-50 disabled:text-neutral-400",
+            // readOnly: giá trị hệ thống tự điền (VD chỉ số cũ) — vẫn đọc rõ, nhưng trông "khoá".
+            "read-only:bg-neutral-50 read-only:text-neutral-600 read-only:focus:ring-0",
             error && "border-error-600 focus:ring-error-600",
             className
           )}

@@ -1,14 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { formatMonthLabel } from "@/lib/utils";
+import { validateMeterReading } from "@/lib/billing/meter-reading";
 import type { Database, WaterCalcType } from "@/types/database";
-import { submitMeterReading, submitWaterReading } from "./actions";
+import { submitTenantReadings, type TenantReadingsInput } from "./actions";
 
 type MeterReading = Database["public"]["Tables"]["meter_readings"]["Row"];
 type WaterReading = Database["public"]["Tables"]["water_readings"]["Row"];
+type FieldKey = "single" | "indoor" | "outdoor" | "water";
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
@@ -24,6 +27,82 @@ function collectHistoryMonths(
   return [...months].sort((a, b) => b.localeCompare(a));
 }
 
+function toText(n: number | undefined | null) {
+  return n === undefined || n === null ? "" : String(n);
+}
+
+// ─── một cặp ô chỉ số cũ/mới ─────────────────────────────────────────────────
+
+interface FieldState {
+  oldText: string;
+  newText: string;
+}
+
+function ReadingField({
+  id,
+  label,
+  unit,
+  state,
+  oldLocked,
+  onChange,
+}: {
+  id: FieldKey;
+  label: string;
+  unit: string;
+  state: FieldState;
+  /** Chỉ số cũ lấy từ kỳ trước → khoá, tenant không sửa. */
+  oldLocked: boolean;
+  onChange: (next: FieldState) => void;
+}) {
+  const oldValue = Number(state.oldText);
+  const newValue = Number(state.newText);
+  const bothFilled = state.oldText !== "" && state.newText !== "";
+  const error = bothFilled ? validateMeterReading(oldValue, newValue) : null;
+
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-semibold text-neutral-900">{label}</legend>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input
+          id={`${id}Old`}
+          label="Chỉ số cũ"
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step="any"
+          value={state.oldText}
+          readOnly={oldLocked}
+          onChange={(e) => onChange({ ...state, oldText: e.target.value })}
+          required
+        />
+        <Input
+          id={`${id}New`}
+          label="Chỉ số mới"
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step="any"
+          value={state.newText}
+          onChange={(e) => onChange({ ...state, newText: e.target.value })}
+          error={error ?? undefined}
+          required
+        />
+      </div>
+      {oldLocked && (
+        <p className="text-xs text-neutral-500">Chỉ số cũ lấy từ chỉ số mới của kỳ trước.</p>
+      )}
+      {bothFilled && !error && (
+        <p className="text-sm text-neutral-600">
+          Tiêu thụ:{" "}
+          <span className="font-semibold text-neutral-900">
+            {(newValue - oldValue).toLocaleString("vi-VN")} {unit}
+          </span>
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
 // ─── component ───────────────────────────────────────────────────────────────
 
 export function MeterInputForm({
@@ -33,6 +112,8 @@ export function MeterInputForm({
   currentMeterReadings,
   currentWaterReading,
   isCurrentMonthComplete,
+  lockReason,
+  previousIndexes,
   meterHistory,
   waterHistory,
 }: {
@@ -42,43 +123,61 @@ export function MeterInputForm({
   currentMeterReadings: MeterReading[];
   currentWaterReading: WaterReading | null;
   isCurrentMonthComplete: boolean;
+  /** "invoiced": kỳ đã có hóa đơn; "admin": quản lý đã nhập — đều không cho tenant sửa. */
+  lockReason: "invoiced" | "admin" | null;
+  previousIndexes: Record<FieldKey, number | undefined>;
   meterHistory: MeterReading[];
   waterHistory: WaterReading[];
 }) {
+  const router = useRouter();
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // optimistic: once saved in this session, treat as complete
-  const [savedThisSession, setSavedThisSession] = useState(false);
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
-  const locked = isCurrentMonthComplete || savedThisSession;
+  const current: Record<FieldKey, { old_index: number; new_index: number } | null | undefined> = {
+    single: currentMeterReadings.find((m) => m.meter_type === "single"),
+    indoor: currentMeterReadings.find((m) => m.meter_type === "indoor"),
+    outdoor: currentMeterReadings.find((m) => m.meter_type === "outdoor"),
+    water: currentWaterReading,
+  };
 
-  const single = currentMeterReadings.find((m) => m.meter_type === "single");
-  const indoor = currentMeterReadings.find((m) => m.meter_type === "indoor");
-  const outdoor = currentMeterReadings.find((m) => m.meter_type === "outdoor");
+  const fieldKeys: FieldKey[] = [
+    ...(hasDualMeter ? (["indoor", "outdoor"] as const) : (["single"] as const)),
+    ...(waterCalcType === "per_m3" ? (["water"] as const) : []),
+  ];
+
+  const [fields, setFields] = useState<Record<FieldKey, FieldState>>(() => {
+    const init = {} as Record<FieldKey, FieldState>;
+    for (const key of ["single", "indoor", "outdoor", "water"] as const) {
+      init[key] = {
+        oldText: toText(previousIndexes[key] ?? current[key]?.old_index),
+        newText: toText(current[key]?.new_index),
+      };
+    }
+    return init;
+  });
+
+  const hasInvalidField = fieldKeys.some((key) => {
+    const f = fields[key];
+    return f.oldText !== "" && f.newText !== "" && validateMeterReading(Number(f.oldText), Number(f.newText)) !== null;
+  });
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    const fd = new FormData(e.currentTarget);
+    setSavedMessage(null);
+
+    const input: TenantReadingsInput = {};
+    for (const key of fieldKeys) {
+      input[key] = { oldIndex: Number(fields[key].oldText), newIndex: Number(fields[key].newText) };
+    }
 
     setIsPending(true);
     try {
-      if (hasDualMeter) {
-        const r1 = await submitMeterReading(month, "indoor", Number(fd.get("indoorOld")), Number(fd.get("indoorNew")));
-        if (!r1.success) return setError(r1.error ?? "Có lỗi xảy ra.");
-        const r2 = await submitMeterReading(month, "outdoor", Number(fd.get("outdoorOld")), Number(fd.get("outdoorNew")));
-        if (!r2.success) return setError(r2.error ?? "Có lỗi xảy ra.");
-      } else {
-        const r = await submitMeterReading(month, "single", Number(fd.get("singleOld")), Number(fd.get("singleNew")));
-        if (!r.success) return setError(r.error ?? "Có lỗi xảy ra.");
-      }
-
-      if (waterCalcType === "per_m3") {
-        const rw = await submitWaterReading(month, Number(fd.get("waterOld")), Number(fd.get("waterNew")));
-        if (!rw.success) return setError(rw.error ?? "Có lỗi xảy ra.");
-      }
-
-      setSavedThisSession(true);
+      const result = await submitTenantReadings(input);
+      if (!result.success) return setError(result.error ?? "Có lỗi xảy ra.");
+      setSavedMessage("Đã lưu chỉ số. Bạn vẫn sửa được cho tới khi quản lý tạo hóa đơn kỳ này.");
+      router.refresh();
     } finally {
       setIsPending(false);
     }
@@ -89,55 +188,59 @@ export function MeterInputForm({
     (m) => m !== month
   );
 
+  const labels: Record<FieldKey, { label: string; unit: string }> = {
+    single: { label: "Chỉ số điện", unit: "kWh" },
+    indoor: { label: "Điện — đồng hồ trong", unit: "kWh" },
+    outdoor: { label: "Điện — đồng hồ ngoài", unit: "kWh" },
+    water: { label: "Chỉ số nước", unit: "m³" },
+  };
+
   return (
     <div className="space-y-8">
 
       {/* ── Input section ──────────────────────────────────────────────────── */}
-      {locked ? (
-        /* Already submitted this month */
+      {lockReason ? (
         <div className="flex items-center gap-3 rounded-xl bg-brand-50 px-4 py-3 ring-1 ring-brand-200">
-          <span className="text-lg">✅</span>
+          <span className="text-lg" aria-hidden>✅</span>
           <div>
             <p className="text-sm font-semibold text-brand-700">
-              Đã nhập chỉ số tháng {formatMonthLabel(month)}
+              {lockReason === "invoiced"
+                ? `Kỳ ${formatMonthLabel(month)} đã có hóa đơn`
+                : `Quản lý đã nhập chỉ số kỳ ${formatMonthLabel(month)}`}
             </p>
             <p className="text-xs text-brand-600">
-              Tháng tới bạn có thể nhập lại.
+              Chỉ số kỳ này không sửa được nữa. Nếu có sai sót, vui lòng liên hệ quản lý.
             </p>
           </div>
         </div>
       ) : (
-        /* Input form */
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <h3 className="text-sm font-semibold text-neutral-900">Chỉ số điện</h3>
-          {hasDualMeter ? (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Input id="indoorOld" name="indoorOld" label="Đồng hồ trong — chỉ số cũ" type="number" defaultValue={indoor?.old_index} required />
-              <Input id="indoorNew" name="indoorNew" label="Đồng hồ trong — chỉ số mới" type="number" defaultValue={indoor?.new_index} required />
-              <Input id="outdoorOld" name="outdoorOld" label="Đồng hồ ngoài — chỉ số cũ" type="number" defaultValue={outdoor?.old_index} required />
-              <Input id="outdoorNew" name="outdoorNew" label="Đồng hồ ngoài — chỉ số mới" type="number" defaultValue={outdoor?.new_index} required />
-            </div>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Input id="singleOld" name="singleOld" label="Chỉ số cũ" type="number" defaultValue={single?.old_index} required />
-              <Input id="singleNew" name="singleNew" label="Chỉ số mới" type="number" defaultValue={single?.new_index} required />
-            </div>
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {isCurrentMonthComplete && !savedMessage && (
+            <p className="rounded-lg bg-neutral-100 px-3 py-2 text-sm text-neutral-600">
+              Bạn đã nhập chỉ số kỳ {formatMonthLabel(month)}. Có thể sửa cho tới khi quản lý tạo hóa đơn.
+            </p>
           )}
 
-          {waterCalcType === "per_m3" && (
-            <>
-              <h3 className="text-sm font-semibold text-neutral-900">Chỉ số nước</h3>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Input id="waterOld" name="waterOld" label="Chỉ số cũ (m³)" type="number" defaultValue={currentWaterReading?.old_index} required />
-                <Input id="waterNew" name="waterNew" label="Chỉ số mới (m³)" type="number" defaultValue={currentWaterReading?.new_index} required />
-              </div>
-            </>
-          )}
+          {fieldKeys.map((key) => (
+            <ReadingField
+              key={key}
+              id={key}
+              label={labels[key].label}
+              unit={labels[key].unit}
+              state={fields[key]}
+              oldLocked={previousIndexes[key] !== undefined}
+              onChange={(next) => {
+                setSavedMessage(null);
+                setFields((prev) => ({ ...prev, [key]: next }));
+              }}
+            />
+          ))}
 
           {error && <p className="text-sm text-error-600">{error}</p>}
+          {savedMessage && <p className="text-sm text-brand-700">{savedMessage}</p>}
 
-          <Button type="submit" isLoading={isPending} className="w-full sm:w-auto">
-            Lưu chỉ số
+          <Button type="submit" isLoading={isPending} disabled={hasInvalidField} className="w-full sm:w-auto">
+            {isCurrentMonthComplete ? "Cập nhật chỉ số" : "Lưu chỉ số"}
           </Button>
         </form>
       )}

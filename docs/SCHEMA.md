@@ -224,3 +224,12 @@ Thông báo cho tenant/admin khi extra_fee được duyệt/từ chối, hóa đ
    (YAGNI). Email vẫn chỉ sửa được qua `auth.users` (ngoài phạm vi bảng này) nếu sau này cần.
    RLS: migration `0007_users_tenant_self_update.sql` thêm policy cho tenant UPDATE dòng của
    chính mình (xem docs/RLS.md § users).
+
+## Quyết định (2026-11-30 — issue #4, kỳ nhập chỉ số của tenant)
+
+10. **Tenant nhập chỉ số theo kỳ chốt, sửa được tới khi có hóa đơn**: kỳ tenant nhập là
+    `billingMonthFor(billing_day)` theo ngày giờ Việt Nam — trùng với kỳ admin chốt và tạo hóa
+    đơn (trước đây tenant dùng tháng lịch → lệch kỳ). Không thêm cột/bảng; chỉ đổi policy
+    UPDATE của `meter_readings`/`water_readings`: migration
+    `0008_tenant_update_readings_until_invoiced.sql` cho tenant sửa dòng của phòng mình khi kỳ đó
+    chưa có `invoices` (xem docs/RLS.md § meter_readings).

@@ -44,11 +44,17 @@ $$ language sql stable security definer;
 - SELECT: admin tất cả; tenant chỉ của phòng mình.
 - INSERT: admin luôn được; tenant chỉ được nếu `room_id = my_room_id()` **và**
   `billing_config.allow_tenant_meter_input = true` cho phòng đó (subquery trong policy).
-- UPDATE/DELETE: chỉ admin (tenant không tự sửa/xoá số đã nhập, tránh gian lận — chỉ tạo mới; sửa sai phải nhờ admin).
+- UPDATE: admin luôn được; tenant được sửa dòng của phòng mình khi phòng bật
+  `allow_tenant_meter_input`, dòng có `recorded_by = 'tenant'` **và** kỳ `(room_id, month)` chưa có
+  `invoices` (hàm `room_month_has_invoice`, migration 0008). Đã có hóa đơn → muốn sửa phải nhờ admin.
+  (Trước migration 0008: chỉ admin được UPDATE — tenant gõ nhầm là khoá cả tháng, xem issue #4.)
+- DELETE: chỉ admin.
 
 ## `water_readings`
 
-- Giống hệt `meter_readings` (cùng điều kiện `allow_tenant_meter_input`).
+- Giống `meter_readings` (cùng điều kiện `allow_tenant_meter_input`, cùng điều kiện "chưa có hóa
+  đơn" cho UPDATE). Bảng không có cột `recorded_by` nên không phân biệt dòng admin/tenant ở mức
+  RLS — Server Action của tenant từ chối khi chỉ số điện kỳ đó do admin nhập.
 
 ## `extra_fees`
 

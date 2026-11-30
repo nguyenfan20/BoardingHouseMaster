@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { billingCycleDate, billingMonthFor, normalizeBillingDay } from "../billing-cycle";
+import { billingCycleDate, billingMonthFor, normalizeBillingDay, vietnamToday } from "../billing-cycle";
 
 describe("normalizeBillingDay", () => {
   it("kẹp về khoảng 1..31", () => {
@@ -54,5 +54,29 @@ describe("billingCycleDate", () => {
     expect(d.getFullYear()).toBe(2026);
     expect(d.getMonth()).toBe(6); // tháng 7 (31 ngày)
     expect(d.getDate()).toBe(31);
+  });
+});
+
+describe("vietnamToday", () => {
+  const ymd = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()];
+
+  it("00:00–06:59 giờ VN vẫn là ngày VN dù UTC còn ở hôm trước", () => {
+    // 2026-12-09T18:30Z = 01:30 ngày 10/12 giờ VN
+    expect(ymd(vietnamToday(new Date("2026-12-09T18:30:00Z")))).toEqual([2026, 12, 10]);
+  });
+
+  it("qua mốc năm theo giờ VN", () => {
+    // 2026-12-31T17:00Z = 00:00 ngày 01/01/2027 giờ VN
+    expect(ymd(vietnamToday(new Date("2026-12-31T17:00:00Z")))).toEqual([2027, 1, 1]);
+    expect(ymd(vietnamToday(new Date("2026-12-31T16:59:59Z")))).toEqual([2026, 12, 31]);
+  });
+
+  it("tenant và admin cùng một thời điểm → cùng một kỳ (ngày chốt 10, 01:30 ngày 10/12 giờ VN)", () => {
+    const now = new Date("2026-12-09T18:30:00Z");
+    expect(billingMonthFor(10, vietnamToday(now))).toBe("2026-12-01");
+  });
+
+  it("ví dụ issue #4: ngày chốt 10, nhập ngày 03/12 → kỳ 11/2026", () => {
+    expect(billingMonthFor(10, vietnamToday(new Date("2026-12-03T03:00:00Z")))).toBe("2026-11-01");
   });
 });

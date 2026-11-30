@@ -19,6 +19,21 @@ Format mỗi entry:
 
 ---
 
+## 2026-11-30 — Tenant nhập chỉ số theo kỳ chốt, sửa được tới khi có hóa đơn (issue #4)
+
+- `/meter-input` của tenant dùng `billingMonthFor(billing_day)` thay cho tháng lịch → cùng kỳ với admin nhập chỉ số/tạo hóa đơn. Tiêu đề ghi "Chỉ số cho kỳ MM/YYYY".
+- Thêm `vietnamToday()` trong `lib/billing/billing-cycle.ts` và đổi mặc định `today` của `billingMonthFor`/`billingCycleDate` sang ngày VN (UTC+7). Server Vercel chạy UTC còn form admin chạy trình duyệt giờ VN → trước đây 00:00–07:00 ngày chốt hai bên ra hai kỳ khác nhau. Cron cũng dùng `vietnamToday()`.
+- `lib/billing/meter-reading.ts` (mới, có test): `previousNewIndex` (chuyển từ form admin sang dùng chung), `validateMeterReading`.
+- Form tenant: ô chỉ số cũ tự điền bằng chỉ số mới kỳ trước và khoá (`readOnly`); hiện "Tiêu thụ: X kWh/m³" khi gõ; báo lỗi + khoá nút khi mới < cũ. Sửa lại được nhiều lần; khoá khi kỳ đã có hóa đơn hoặc admin đã nhập chỉ số kỳ đó.
+- Server Action mới `submitTenantReadings` thay `submitMeterReading`/`submitWaterReading`: không nhận `month` từ client, tự tính kỳ và chỉ số cũ, validate hết rồi mới ghi.
+- Migration `0008_tenant_update_readings_until_invoiced.sql`: policy UPDATE của `meter_readings`/`water_readings` cho tenant sửa dòng phòng mình khi kỳ đó chưa có `invoices` (meter_readings: chỉ dòng `recorded_by = 'tenant'`). Đổi quyết định cũ "tenant không tự sửa" trong docs/RLS.md.
+- `Input` dùng chung thêm style `read-only:`.
+
+**Vì sao:** VD phòng chốt ngày 10, tenant nhập 03/12 → lưu vào kỳ 12/2026 trong khi admin đang chốt 11/2026 → tạo hóa đơn báo thiếu chỉ số. Tenant gõ nhầm thì khoá cả tháng do RLS cấm UPDATE.
+**File liên quan:** `lib/billing/billing-cycle.ts`, `lib/billing/meter-reading.ts`, `lib/billing/__tests__/`, `app/(tenant)/meter-input/`, `app/(admin)/rooms/[roomId]/meter-reading-section.tsx`, `app/api/cron/auto-invoice/route.ts`, `components/ui/input.tsx`, `supabase/migrations/0008_tenant_update_readings_until_invoiced.sql`, `docs/{SCHEMA,RLS,BILLING,SERVER_ACTIONS}.md`.
+
+---
+
 ## 2026-11-30 — /notifications có shell theo role (issue #3)
 
 - Tách phần khung của 2 layout thành `components/admin-shell.tsx` (`AdminShell`: sidebar desktop + drawer mobile) và `components/tenant-shell.tsx` (`TenantShell`: header + top tabs desktop + bottom nav mobile). Layout `(admin)`/`(tenant)` giờ chỉ còn `requireRolePage` + shell.

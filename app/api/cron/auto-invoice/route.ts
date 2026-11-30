@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
-import { normalizeBillingDay, billingMonthFor } from "@/lib/billing/billing-cycle";
+import { normalizeBillingDay, billingMonthFor, vietnamToday } from "@/lib/billing/billing-cycle";
 import { calculateInvoice, type CalculateInvoiceInput } from "@/lib/billing/generate-invoice";
 import { buildVietQrUrl } from "@/lib/vietqr";
 import { formatMonthLabel } from "@/lib/utils";
@@ -68,7 +68,8 @@ export async function GET(request: Request) {
   }
 
   const supabase = createServiceClient();
-  const today = new Date();
+  // Ngày lịch VN, cùng cách tính kỳ với admin/tenant (docs/BILLING.md § 7b).
+  const today = vietnamToday();
   const results: RoomResult[] = [];
 
   // 1) Lấy tất cả phòng active + cấu hình tính tiền

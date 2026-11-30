@@ -1,6 +1,20 @@
 // Kỳ tính tiền theo "ngày chốt" riêng của từng phòng (billing_config.billing_day).
 // Pure function, có unit test — xem docs/BILLING.md § Kỳ tính tiền.
 
+/** Việt Nam dùng UTC+7 cố định (không có giờ mùa hè). */
+const VIETNAM_UTC_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/**
+ * Ngày lịch hiện tại ở Việt Nam, trả về Date lúc 00:00 giờ local của máy đang chạy
+ * (chỉ dùng getFullYear/getMonth/getDate). Server (Vercel) chạy UTC còn trình duyệt chạy
+ * giờ VN — nếu mỗi bên tự lấy `new Date()` thì 00:00–07:00 giờ VN hai bên lệch một ngày,
+ * đúng ngày chốt sẽ ra hai kỳ khác nhau (issue #4).
+ */
+export function vietnamToday(now = new Date()): Date {
+  const vn = new Date(now.getTime() + VIETNAM_UTC_OFFSET_MS);
+  return new Date(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate());
+}
+
 /** Chuẩn hoá billing_day về 1..31. */
 export function normalizeBillingDay(day: number): number {
   if (!Number.isFinite(day)) return 1;
@@ -11,7 +25,7 @@ export function normalizeBillingDay(day: number): number {
  * Tháng cần lập hóa đơn tại thời điểm `today`, trả về chuỗi "YYYY-MM-01".
  * Chưa tới ngày chốt → kỳ đang chốt vẫn là tháng trước.
  */
-export function billingMonthFor(billingDay: number, today = new Date()): string {
+export function billingMonthFor(billingDay: number, today = vietnamToday()): string {
   const day = normalizeBillingDay(billingDay);
   const year = today.getFullYear();
   const month = today.getMonth(); // 0-based
@@ -24,7 +38,7 @@ export function billingMonthFor(billingDay: number, today = new Date()): string 
  * Ngày chốt của kỳ hiện tại (để hiển thị "đã tới ngày chốt từ ...").
  * Nếu tháng không có đủ ngày (VD: tháng 2 chỉ có 28/29 ngày), dùng ngày cuối tháng.
  */
-export function billingCycleDate(billingDay: number, today = new Date()): Date {
+export function billingCycleDate(billingDay: number, today = vietnamToday()): Date {
   const month = billingMonthFor(billingDay, today);
   const [y, m] = month.split("-").map(Number);
   const day = normalizeBillingDay(billingDay);
