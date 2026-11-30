@@ -107,7 +107,7 @@ const config: Config = {
         info: { 50: "#EFF4FF", 600: "#2563EB" },
       },
       borderRadius: {
-        DEFAULT: "0.5rem", // rounded-lg is the house default, see SKILL.md §1
+        DEFAULT: "0.5rem", // chỉ cho `rounded` trần (checkbox); radius mặc định của UI là rounded-xl, xem SKILL.md §1
       },
     },
   },

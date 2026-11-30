@@ -25,7 +25,7 @@ export default async function TenantMeterInputPage() {
 
   if (!config?.allow_tenant_meter_input) {
     return (
-      <div className="rounded-lg border border-dashed border-neutral-200 p-6 text-center text-sm text-neutral-600">
+      <div className="rounded-xl border border-dashed border-neutral-200 p-6 text-center text-sm text-neutral-600">
         Phòng của bạn chưa được quản lý cho phép tự nhập chỉ số điện/nước. Vui lòng liên hệ quản lý nếu cần cập nhật.
       </div>
     );
@@ -92,7 +92,7 @@ export default async function TenantMeterInputPage() {
           Chỉ số cho kỳ {formatMonthLabel(month)}
         </p>
       </div>
-      <div className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-6 shadow-sm">
+      <div className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-6">
         <MeterInputForm
           month={month}
           hasDualMeter={config.has_dual_meter}

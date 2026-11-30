@@ -1,5 +1,9 @@
 # Component patterns
 
+> Từ 2026-11-30 (issue #7) các pattern dưới đây đã thành component trong `components/ui/`
+> (xem bảng ở SKILL.md §7) — dùng component, chỉ đọc markup ở đây khi cần hiểu/sửa component.
+> Radius trong ví dụ cũ (`rounded-lg`) đã đổi thành `rounded-xl` trong component.
+
 Copy-pasteable Tailwind/TSX patterns already themed to `references/palette.md`. Adapt props
 and content, but keep the class structure and state coverage — they encode the state rules
 from SKILL.md §6.

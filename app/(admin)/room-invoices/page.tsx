@@ -1,7 +1,8 @@
-import Link from "next/link";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { DataList } from "@/components/ui/data-list";
+import { PageHeader } from "@/components/ui/page-header";
 import { NoInvoicesIllustration } from "@/components/illustrations";
 import { formatMonthLabel } from "@/lib/utils";
 import { SendInvoiceButton } from "./send-invoice-button";
@@ -39,12 +40,10 @@ export default async function AdminInvoicesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-neutral-900">Hóa đơn</h1>
-        <p className="mt-1 text-sm text-neutral-600">
-          Xem hóa đơn của các phòng và gửi thông báo cho người thuê chưa xem.
-        </p>
-      </div>
+      <PageHeader
+        title="Hóa đơn"
+        description="Xem hóa đơn của các phòng và gửi thông báo cho người thuê chưa xem."
+      />
 
       {rows.length === 0 ? (
         <EmptyState
@@ -53,28 +52,27 @@ export default async function AdminInvoicesPage() {
           description="Hóa đơn tạo từ trang từng phòng hoặc tự động theo ngày chốt sẽ hiện ở đây."
         />
       ) : (
-        <ul className="divide-y divide-neutral-100 rounded-xl border border-neutral-200 bg-white">
-          {rows.map((inv) => (
-            <li key={inv.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-              <div className="min-w-0">
-                <Link href={`/room-invoices/${inv.id}`} className="font-semibold text-neutral-900 hover:text-brand-700">
-                  {inv.roomName} · Tháng {formatMonthLabel(inv.month)}
-                </Link>
-                <p className="mt-0.5 text-sm text-neutral-600">
-                  {inv.total_amount.toLocaleString("vi-VN")} đ ·{" "}
-                  {inv.total === 0 ? "Chưa có người thuê" : `Đã xem ${inv.seen}/${inv.total}`}
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                <Badge status={inv.status as "paid" | "unpaid"}>{inv.status === "paid" ? "Đã thanh toán" : "Chưa thanh toán"}</Badge>
-                <Link href={`/room-invoices/${inv.id}`} className="text-sm font-medium text-brand-700 hover:text-brand-600">
-                  Xem
-                </Link>
-                {inv.status === "unpaid" && inv.total > 0 && inv.seen < inv.total && <SendInvoiceButton invoiceId={inv.id} />}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <DataList
+          caption="Hóa đơn các phòng"
+          rows={rows}
+          getKey={(inv) => inv.id}
+          rowHref={(inv) => `/room-invoices/${inv.id}`}
+          columns={[
+            { header: "Phòng", cell: (inv) => inv.roomName },
+            { header: "Kỳ", cell: (inv) => formatMonthLabel(inv.month) },
+            { header: "Tổng tiền", align: "right", cell: (inv) => `${inv.total_amount.toLocaleString("vi-VN")} đ` },
+            {
+              header: "Đã xem",
+              cell: (inv) => (inv.total === 0 ? "Chưa có người thuê" : `${inv.seen}/${inv.total}`),
+            },
+            { header: "Trạng thái", cell: (inv) => <StatusBadge status={inv.status as "paid" | "unpaid"} /> },
+          ]}
+          rowAction={(inv) =>
+            inv.status === "unpaid" && inv.total > 0 && inv.seen < inv.total ? (
+              <SendInvoiceButton invoiceId={inv.id} />
+            ) : null
+          }
+        />
       )}
     </div>
   );

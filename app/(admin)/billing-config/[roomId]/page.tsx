@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { PageHeader } from "@/components/ui/page-header";
 import { BillingConfigForm } from "./billing-config-form";
 
 export const dynamic = "force-dynamic";
@@ -16,10 +17,11 @@ export default async function BillingConfigDetailPage({ params }: { params: Prom
 
   return (
     <div className="max-w-xl space-y-6">
-      <h1 className="text-2xl font-semibold text-neutral-900">Cấu hình tính tiền — {room.name}</h1>
-      <div className="rounded-lg border border-neutral-200 bg-white p-6">
-        <BillingConfigForm roomId={roomId} config={config} />
-      </div>
+      <PageHeader
+        back={{ href: "/billing-config", label: "Cấu hình tính tiền" }}
+        title={`Cấu hình tính tiền — ${room.name}`}
+      />
+      <BillingConfigForm roomId={roomId} config={config} />
     </div>
   );
 }

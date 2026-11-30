@@ -1,12 +1,24 @@
 // Style: .claude/skills/ui-design/references/palette.md § Badge status -> color mapping
 import { cn } from "@/lib/utils";
 
-type Status = "approved" | "paid" | "pending" | "unpaid" | "rejected" | "active" | "used" | "revoked" | "expired";
+export type BadgeStatus =
+  | "approved"
+  | "paid"
+  | "pending"
+  | "declared"
+  | "unpaid"
+  | "rejected"
+  | "active"
+  | "used"
+  | "revoked"
+  | "expired";
 
-const STATUS_STYLES: Record<Status, string> = {
+const STATUS_STYLES: Record<BadgeStatus, string> = {
   approved: "bg-brand-50 text-brand-700",
   paid: "bg-brand-50 text-brand-700",
   active: "bg-brand-50 text-brand-700",
+  // declared: tenant đã khai cả số tiền, chỉ cần duyệt → tông xanh; pending: chưa có số tiền → cam.
+  declared: "bg-brand-50 text-brand-700",
   pending: "bg-warning-50 text-warning-600",
   unpaid: "bg-warning-50 text-warning-600",
   used: "bg-neutral-100 text-neutral-600",
@@ -15,15 +27,30 @@ const STATUS_STYLES: Record<Status, string> = {
   expired: "bg-neutral-100 text-neutral-600",
 };
 
-export function Badge({ status, children }: { status: Status; children: React.ReactNode }) {
+/** Nhãn tiếng Việt mặc định — dùng chung để cùng một trạng thái luôn cùng một chữ. */
+export const STATUS_LABEL_VI: Record<BadgeStatus, string> = {
+  approved: "Đã duyệt",
+  paid: "Đã thanh toán",
+  active: "Còn hiệu lực",
+  pending: "Chờ duyệt",
+  declared: "Tenant khai báo",
+  unpaid: "Chưa thanh toán",
+  used: "Đã dùng",
+  rejected: "Từ chối",
+  revoked: "Đã thu hồi",
+  expired: "Hết hạn",
+};
+
+/** Badge trạng thái. Không truyền children → dùng nhãn mặc định trong STATUS_LABEL_VI. */
+export function StatusBadge({ status, children }: { status: BadgeStatus; children?: React.ReactNode }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
+        "inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium",
         STATUS_STYLES[status]
       )}
     >
-      {children}
+      {children ?? STATUS_LABEL_VI[status]}
     </span>
   );
 }

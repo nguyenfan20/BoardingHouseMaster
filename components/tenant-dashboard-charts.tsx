@@ -30,7 +30,7 @@ export function StatCard({ data }: { data: TrendData }) {
   const delta = formatDelta(data.currentValue, data.previousValue);
 
   return (
-    <div className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">
+    <div className="rounded-xl border border-neutral-200 bg-white p-4">
       <p className="text-xs font-medium text-neutral-600">{data.label}</p>
       <p className="mt-1 text-2xl font-bold text-neutral-900">
         {data.currentValue.toLocaleString("vi-VN")} <span className="text-sm font-medium text-neutral-600">{data.unit}</span>
@@ -74,7 +74,7 @@ export function MiniBarChart({ data }: { data: BarChartData }) {
   const maxValue = Math.max(...data.items.map((d) => d.value), 1);
 
   return (
-    <div className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">
+    <div className="rounded-xl border border-neutral-200 bg-white p-4">
       <p className="text-xs font-medium text-neutral-600">{data.label}</p>
       {data.items.length === 0 ? (
         <p className="mt-4 text-sm text-neutral-400">Chưa có dữ liệu</p>
@@ -86,7 +86,7 @@ export function MiniBarChart({ data }: { data: BarChartData }) {
             return (
               <div key={item.month} className="group relative flex flex-1 flex-col items-center justify-end" style={{ height: "100%" }}>
                 {/* Tooltip */}
-                <div className="pointer-events-none absolute -top-8 z-10 hidden rounded-md bg-neutral-900 px-2 py-1 text-xs text-white shadow-md group-hover:block whitespace-nowrap">
+                <div className="pointer-events-none absolute -top-8 z-10 hidden rounded-xl bg-neutral-900 px-2 py-1 text-xs text-white shadow-sm group-hover:block whitespace-nowrap">
                   {item.value.toLocaleString("vi-VN")} {data.unit}
                 </div>
                 {/* Bar */}

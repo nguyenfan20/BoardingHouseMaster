@@ -3,7 +3,7 @@
 import { cn } from "@/lib/utils";
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden className={cn("rounded-lg bg-neutral-100", className)} />;
+  return <div aria-hidden className={cn("rounded-xl bg-neutral-100", className)} />;
 }
 
 /** Bọc ngoài cùng của mọi loading.tsx: báo cho trình đọc màn hình biết trang đang tải. */

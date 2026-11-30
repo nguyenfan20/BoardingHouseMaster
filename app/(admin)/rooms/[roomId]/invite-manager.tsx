@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NoInvitesIllustration } from "@/components/illustrations";
 import { getInviteStatus } from "@/lib/invites";
@@ -11,18 +13,14 @@ import { createRoomInvite, revokeRoomInvite } from "./actions";
 
 type RoomInvite = Database["public"]["Tables"]["room_invites"]["Row"];
 
-const STATUS_LABEL_VI: Record<string, string> = {
-  active: "Còn hiệu lực",
-  used: "Đã dùng",
-  revoked: "Đã thu hồi",
-  expired: "Hết hạn",
-};
-
 export function InviteManager({ roomId, initialInvites }: { roomId: string; initialInvites: RoomInvite[] }) {
   const [invites, setInvites] = useState(initialInvites);
   const [newLink, setNewLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [isRevoking, startRevoke] = useTransition();
+  const { toast } = useToast();
 
   function handleCreate() {
     setNewLink(null);
@@ -48,11 +46,18 @@ export function InviteManager({ roomId, initialInvites }: { roomId: string; init
   }
 
   function handleRevoke(inviteId: string) {
-    startTransition(async () => {
-      await revokeRoomInvite(inviteId, roomId);
-      setInvites((prev) =>
-        prev.map((inv) => (inv.id === inviteId ? { ...inv, revoked_at: new Date().toISOString() } : inv))
-      );
+    startRevoke(async () => {
+      try {
+        await revokeRoomInvite(inviteId, roomId);
+        setInvites((prev) =>
+          prev.map((inv) => (inv.id === inviteId ? { ...inv, revoked_at: new Date().toISOString() } : inv))
+        );
+        toast({ message: "Đã thu hồi link. Tenant không dùng link này để đăng ký được nữa." });
+      } catch {
+        toast({ message: "Không thu hồi được link. Vui lòng thử lại.", tone: "error" });
+      } finally {
+        setRevokingId(null);
+      }
     });
   }
 
@@ -60,6 +65,7 @@ export function InviteManager({ roomId, initialInvites }: { roomId: string; init
     if (!newLink) return;
     await navigator.clipboard.writeText(newLink);
     setCopied(true);
+    toast({ message: "Đã copy link đăng ký." });
   }
 
   return (
@@ -69,7 +75,7 @@ export function InviteManager({ roomId, initialInvites }: { roomId: string; init
       </Button>
 
       {newLink && (
-        <div className="flex flex-col gap-2 rounded-lg bg-brand-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 rounded-xl bg-brand-50 p-3 sm:flex-row sm:items-center sm:justify-between">
           <code className="break-all text-sm text-brand-900">{newLink}</code>
           <Button type="button" variant="secondary" onClick={handleCopy} className="shrink-0">
             {copied ? "Đã copy" : "Copy link"}
@@ -90,16 +96,16 @@ export function InviteManager({ roomId, initialInvites }: { roomId: string; init
             return (
               <li
                 key={invite.id}
-                className="flex items-center justify-between rounded-lg border border-neutral-200 px-4 py-3 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 px-4 py-3 text-sm"
               >
                 <div>
-                  <Badge status={status}>{STATUS_LABEL_VI[status]}</Badge>
+                  <StatusBadge status={status} />
                   <span className="ml-3 text-neutral-600">
                     Tạo lúc {new Date(invite.created_at).toLocaleString("vi-VN")}
                   </span>
                 </div>
                 {status === "active" && (
-                  <Button type="button" variant="ghost" onClick={() => handleRevoke(invite.id)} disabled={isPending}>
+                  <Button type="button" variant="ghost" onClick={() => setRevokingId(invite.id)} disabled={isRevoking}>
                     Thu hồi
                   </Button>
                 )}
@@ -108,6 +114,17 @@ export function InviteManager({ roomId, initialInvites }: { roomId: string; init
           })}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={revokingId !== null}
+        title="Thu hồi link đăng ký?"
+        description="Người đang giữ link này sẽ không đăng ký tài khoản được nữa. Muốn mời lại phải tạo link mới."
+        confirmLabel="Thu hồi"
+        tone="danger"
+        isLoading={isRevoking}
+        onConfirm={() => revokingId && handleRevoke(revokingId)}
+        onCancel={() => setRevokingId(null)}
+      />
     </div>
   );
 }

@@ -13,7 +13,7 @@ export default async function AdminBankInfoPage() {
         <h1 className="text-2xl font-semibold text-neutral-900">Thông tin ngân hàng</h1>
         <p className="mt-1 text-sm text-neutral-600">Dùng để tạo mã QR chuyển khoản trên hóa đơn (VietQR).</p>
       </div>
-      <div className="rounded-lg border border-neutral-200 bg-white p-6">
+      <div className="rounded-xl border border-neutral-200 bg-white p-6">
         <BankInfoForm bankInfo={bankInfo} />
       </div>
     </div>

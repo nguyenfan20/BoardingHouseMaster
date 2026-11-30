@@ -28,7 +28,7 @@ export default async function TenantParkingPage() {
         </p>
       </div>
 
-      <div className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-6">
+      <div className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-6">
         <ParkingRequestForm />
       </div>
 

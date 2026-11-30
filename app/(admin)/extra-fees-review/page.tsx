@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
 import { NoInvitesIllustration } from "@/components/illustrations";
 import { ReviewList } from "./review-list";
 
@@ -22,10 +23,10 @@ export default async function AdminExtraFeesReviewPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-neutral-900">Duyệt phụ phí</h1>
-        <p className="mt-1 text-sm text-neutral-600">Phụ phí tenant tự khai báo, chờ admin duyệt trước khi tính vào hóa đơn.</p>
-      </div>
+      <PageHeader
+        title="Duyệt phụ phí"
+        description="Phụ phí tenant tự khai báo, chờ admin duyệt trước khi tính vào hóa đơn."
+      />
 
       {!fees || fees.length === 0 ? (
         <EmptyState
