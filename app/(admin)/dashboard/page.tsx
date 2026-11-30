@@ -79,24 +79,25 @@ export default async function AdminDashboardPage() {
 
   const stats = [
     { label: "Phòng đang hoạt động", value: rooms?.length ?? 0, href: "/rooms" },
-    { label: "Hóa đơn chưa thanh toán", value: unpaidCount ?? 0, href: "/rooms" },
+    { label: "Hóa đơn chưa thanh toán", value: unpaidCount ?? 0, href: "/room-invoices" },
     { label: "Phụ phí chờ duyệt", value: pendingFeeCount ?? 0, href: "/extra-fees-review" },
-    { label: "Phòng cần tạo hóa đơn", value: dueRooms.length, href: "/billing-config" },
+    // Cuộn xuống mục "Cần tạo hóa đơn" ngay trên trang này (đổi sang màn Chốt tháng khi xong #11).
+    { label: "Phòng cần tạo hóa đơn", value: dueRooms.length, href: "#can-tao-hoa-don" },
   ];
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold text-neutral-900">Tổng quan</h1>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {stats.map((stat) => (
           <Link
             key={stat.label}
             href={stat.href}
-            className="rounded-lg border border-neutral-200 bg-white p-6 transition-colors hover:border-brand-200"
+            className="rounded-lg border border-neutral-200 bg-white p-4 transition-colors hover:border-brand-200 sm:p-6"
           >
             <p className="text-sm text-neutral-600">{stat.label}</p>
-            <p className="mt-2 text-3xl font-semibold text-brand-700">{stat.value}</p>
+            <p className="mt-2 text-2xl font-semibold text-brand-700 sm:text-3xl">{stat.value}</p>
           </Link>
         ))}
       </div>
@@ -177,7 +178,7 @@ export default async function AdminDashboardPage() {
       </section>
 
       {/* Nhắc tạo hóa đơn theo ngày chốt riêng của từng phòng */}
-      <section className="rounded-lg border border-neutral-200 bg-white p-6">
+      <section id="can-tao-hoa-don" className="scroll-mt-4 rounded-lg border border-neutral-200 bg-white p-6">
         <h2 className="text-base font-semibold text-neutral-900">Cần tạo hóa đơn</h2>
         <p className="mt-1 text-sm text-neutral-600">
           Tính theo ngày chốt tiền riêng của từng phòng (đổi ở Cấu hình tính tiền).

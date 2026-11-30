@@ -165,7 +165,7 @@ export default async function TenantInvoicesPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold text-neutral-900">Tổng quan</h1>
+      <h1 className="text-2xl font-semibold text-neutral-900">Trang chủ</h1>
 
       {/* ── Stats row ──────────────────────────────────────────────────────── */}
       {statCards.length > 0 && (

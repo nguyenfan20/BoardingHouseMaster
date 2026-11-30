@@ -19,6 +19,18 @@ Format mỗi entry:
 
 ---
 
+## 2026-11-30 — Sửa nhỏ dashboard/hóa đơn/tenant nav (issue #5)
+
+- Dashboard admin: thẻ "Hóa đơn chưa thanh toán" trỏ `/room-invoices`; thẻ "Phòng cần tạo hóa đơn" cuộn tới mục `#can-tao-hoa-don` trên cùng trang (sẽ đổi sang màn Chốt tháng ở #11). 4 thẻ số xếp `grid-cols-2` trên mobile.
+- `/room-invoices`: nút **Gửi** chỉ hiện với hóa đơn `unpaid`; `sendInvoiceToUnseenTenants` cũng từ chối hóa đơn đã thanh toán.
+- `formatDelta` (chart tenant) format số bằng `toLocaleString("vi-VN")` (VD `-146.300`).
+- Tenant: tab `/invoices` đổi tên "Hóa đơn" → "Trang chủ" (icon nhà), tiêu đề trang "Tổng quan" → "Trang chủ" cho khớp.
+
+**Vì sao:** link thẻ dashboard trỏ sai trang, gửi lại hóa đơn đã trả là thừa, số chênh lệch khó đọc, tên tab và tiêu đề trang tenant không khớp nhau.
+**File liên quan:** `app/(admin)/dashboard/page.tsx`, `app/(admin)/room-invoices/page.tsx`, `app/(admin)/room-invoices/actions.ts`, `components/tenant-dashboard-charts.tsx`, `components/tenant-nav.tsx`, `app/(tenant)/invoices/page.tsx`.
+
+---
+
 ## 2026-11-30 — Tenant nhập chỉ số theo kỳ chốt, sửa được tới khi có hóa đơn (issue #4)
 
 - `/meter-input` của tenant dùng `billingMonthFor(billing_day)` thay cho tháng lịch → cùng kỳ với admin nhập chỉ số/tạo hóa đơn. Tiêu đề ghi "Chỉ số cho kỳ MM/YYYY".
