@@ -19,6 +19,18 @@ Format mỗi entry:
 
 ---
 
+## 2026-11-30 — loading/error/not-found cho admin, tenant, thông báo (issue #6)
+
+- `app/(admin)/loading.tsx`, `app/(tenant)/loading.tsx`: skeleton theo bố cục trang (thẻ số/danh sách card), hiện bên trong shell. `app/notifications/loading.tsx` dùng lại skeleton tenant.
+- `app/(admin)/error.tsx`, `app/(tenant)/error.tsx`, `app/notifications/error.tsx`: dùng chung `components/route-error.tsx` — thông báo tiếng Việt, mã lỗi (`digest`), nút "Thử lại" (`reset()`) và "Về trang chủ".
+- `app/not-found.tsx`: 404 tiếng Việt, link "Về trang chủ" trỏ `/` (app/page.tsx tự chuyển theo role) nên không gọi Supabase. `notFound()` trong route group hiện trang này (không kèm shell).
+- `components/ui/skeleton.tsx` (`Skeleton`, `LoadingRegion` có `role="status"`). Skeleton **tĩnh**, không `animate-pulse` — theo skill ui-design §1 (không animation lặp vô hạn).
+
+**Vì sao:** chưa có file nào trong 3 loại này nên khi Supabase chậm/lỗi người dùng thấy trang trắng hoặc lỗi mặc định tiếng Anh của Next.
+**File liên quan:** `app/(admin)/{loading,error}.tsx`, `app/(tenant)/{loading,error}.tsx`, `app/notifications/{loading,error}.tsx`, `app/not-found.tsx`, `components/route-error.tsx`, `components/ui/skeleton.tsx`.
+
+---
+
 ## 2026-11-30 — Sửa nhỏ dashboard/hóa đơn/tenant nav (issue #5)
 
 - Dashboard admin: thẻ "Hóa đơn chưa thanh toán" trỏ `/room-invoices`; thẻ "Phòng cần tạo hóa đơn" cuộn tới mục `#can-tao-hoa-don` trên cùng trang (sẽ đổi sang màn Chốt tháng ở #11). 4 thẻ số xếp `grid-cols-2` trên mobile.
