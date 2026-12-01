@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { normalizeBillingDay, billingMonthFor, vietnamToday } from "@/lib/billing/billing-cycle";
-import { calculateInvoice, type CalculateInvoiceInput } from "@/lib/billing/generate-invoice";
+import { calculateInvoice } from "@/lib/billing/generate-invoice";
+import { buildInvoiceInput, selectEligibleExtraFees, toExtraFeeItems } from "@/lib/billing/build-invoice-input";
 import { buildTransferContent, buildVietQrUrl } from "@/lib/vietqr";
 import { formatMonthLabel } from "@/lib/utils";
-import type { ExtraFeeItem } from "@/lib/billing/types";
 import type { Database, Json } from "@/types/database";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -125,123 +125,41 @@ export async function GET(request: Request) {
     // ── Chuẩn bị dữ liệu tính hóa đơn ──
 
     try {
-      // Đọc chỉ số điện
-      const { data: meterReadings } = await supabase
-        .from("meter_readings")
-        .select("*")
-        .eq("room_id", room.id)
-        .eq("month", month);
+      // Đọc chỉ số + phụ phí, ghép input bằng lib/billing/build-invoice-input.ts — cùng logic
+      // với generateInvoiceForRoom (docs/BILLING.md § 7).
+      const [{ data: meterReadings }, { data: waterReading }, { data: allApprovedFees }, { data: roomInvoices }] =
+        await Promise.all([
+          supabase.from("meter_readings").select("*").eq("room_id", room.id).eq("month", month),
+          supabase.from("water_readings").select("*").eq("room_id", room.id).eq("month", month).maybeSingle(),
+          supabase
+            .from("extra_fees")
+            .select("id, fee_name, amount, note, status, month, invoice_id")
+            .eq("room_id", room.id)
+            .eq("status", "approved")
+            .lte("month", month),
+          supabase.from("invoices").select("id, month, status").eq("room_id", room.id),
+        ]);
 
-      let electricity: CalculateInvoiceInput["electricity"];
-      if (config.has_dual_meter) {
-        const indoor = meterReadings?.find((m) => m.meter_type === "indoor");
-        const outdoor = meterReadings?.find((m) => m.meter_type === "outdoor");
-        if (!indoor || !outdoor) {
-          results.push({ roomId: room.id, roomName: room.name, status: "skipped_missing_meter", month });
-          continue;
-        }
-        electricity = {
-          meterType: "dual",
-          input: {
-            indoor: { oldIndex: indoor.old_index, newIndex: indoor.new_index },
-            outdoor: { oldIndex: outdoor.old_index, newIndex: outdoor.new_index },
-            electricityRate: config.electricity_rate,
-            electricityTaxPercent: config.electricity_tax_percent,
-            dualMeterSurchargePercent: config.dual_meter_surcharge_percent,
-          },
-        };
-      } else {
-        const single = meterReadings?.find((m) => m.meter_type === "single");
-        if (!single) {
-          results.push({ roomId: room.id, roomName: room.name, status: "skipped_missing_meter", month });
-          continue;
-        }
-        electricity = {
-          meterType: "single",
-          input: {
-            oldIndex: single.old_index,
-            newIndex: single.new_index,
-            electricityRate: config.electricity_rate,
-            electricityTaxPercent: config.electricity_tax_percent,
-          },
-        };
-      }
-
-      // Đọc chỉ số nước
-      let water: CalculateInvoiceInput["water"];
-      if (config.water_calc_type === "per_m3") {
-        const { data: waterReading } = await supabase
-          .from("water_readings")
-          .select("*")
-          .eq("room_id", room.id)
-          .eq("month", month)
-          .maybeSingle();
-        if (!waterReading) {
-          results.push({ roomId: room.id, roomName: room.name, status: "skipped_missing_water", month });
-          continue;
-        }
-        water = {
-          calcType: "per_m3",
-          oldIndex: waterReading.old_index,
-          newIndex: waterReading.new_index,
-          waterRate: config.water_rate,
-        };
-      } else if (config.water_calc_type === "per_person") {
-        water = { calcType: "per_person", numOccupants: room.num_occupants, waterRate: config.water_rate };
-      } else {
-        water = { calcType: "fixed", waterRate: config.water_rate };
-      }
-
-      // Phí cố định từ cấu hình
-      const otherFees = Array.isArray(config.other_fees)
-        ? (config.other_fees as { name: string; amount: number }[]).filter(
-            (f) => f.name?.trim() && Number(f.amount) > 0
-          )
-        : [];
-
-      // Phụ phí đã duyệt (extra_fees) — logic giống generateInvoiceForRoom trong actions.ts
-      const { data: allApprovedFees } = await supabase
-        .from("extra_fees")
-        .select("id, fee_name, amount, note, status, month, invoice_id")
-        .eq("room_id", room.id)
-        .eq("status", "approved")
-        .lte("month", month);
-
-      const { data: roomInvoices } = await supabase
-        .from("invoices")
-        .select("id, month, status")
-        .eq("room_id", room.id);
-
-      const paidInvoiceIds = new Set(
-        (roomInvoices ?? []).filter((inv) => inv.status === "paid").map((inv) => inv.id)
-      );
-      const paidMonths = new Set(
-        (roomInvoices ?? []).filter((inv) => inv.status === "paid").map((inv) => inv.month)
-      );
-
-      const eligibleFees = (allApprovedFees ?? []).filter((fee) => {
-        if (fee.invoice_id && paidInvoiceIds.has(fee.invoice_id)) return false;
-        if (fee.month === month) return true;
-        if (fee.month < month) return !fee.invoice_id || paidMonths.has(fee.month);
-        return false;
+      const eligibleFees = selectEligibleExtraFees(allApprovedFees ?? [], roomInvoices ?? [], month);
+      const built = buildInvoiceInput({
+        room,
+        config,
+        meterReadings: meterReadings ?? [],
+        waterReading: waterReading ?? null,
+        extraFees: toExtraFeeItems(eligibleFees, month),
       });
-
-      const extraFees: ExtraFeeItem[] = eligibleFees.map((f) => {
-        const isRollover = f.month < month;
-        const feeName = isRollover ? `${f.fee_name} (T${formatMonthLabel(f.month)})` : f.fee_name;
-        const note = isRollover
-          ? `Bổ sung từ tháng ${formatMonthLabel(f.month)}${f.note ? ` · ${f.note}` : ""}`
-          : f.note;
-        return {
-          feeName,
-          amount: f.amount ?? null,
-          note,
-          status: f.status as ExtraFeeItem["status"],
-        };
-      });
+      if (!built.ok) {
+        results.push({
+          roomId: room.id,
+          roomName: room.name,
+          status: built.missing === "meter" ? "skipped_missing_meter" : "skipped_missing_water",
+          month,
+        });
+        continue;
+      }
 
       // ── Tính hóa đơn ──
-      const breakdown = calculateInvoice({ basePrice: room.base_price, electricity, water, otherFees, extraFees });
+      const breakdown = calculateInvoice(built.input);
 
       const qrUrl = bankInfo
         ? buildVietQrUrl({

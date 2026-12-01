@@ -19,6 +19,21 @@ Format mỗi entry:
 
 ---
 
+## 2026-12-01 — Màn "Chốt tháng": nhập chỉ số + tạo hóa đơn mọi phòng trên một bảng (issue #11)
+
+- Route mới `/closing` (menu Vận hành → "Chốt tháng"). Mỗi phòng một dòng (lg+, dạng bảng) / một thẻ (mobile): kỳ theo `billing_day`, chỉ số cũ tự điền (chỉ số mới kỳ trước; chưa có kỳ trước thì cho nhập), ô chỉ số mới (2 đồng hồ nếu `has_dual_meter`, thêm nước nếu `per_m3`), kWh, tổng tiền dự tính, trạng thái Thiếu chỉ số / Sẵn sàng / Đã tạo / Đã thu, nhãn "Chưa lưu" khi có nháp.
+- Cảnh báo "Tăng >50% (trước N)" khi kWh kỳ này vượt 1,5 lần kỳ trước — `isConsumptionSpike` (mới, `lib/billing/meter-reading.ts`, có test). Chỉ cảnh báo, không chặn.
+- Nút "Lưu chỉ số" theo dòng (`saveClosingReadings`) và "Tạo hóa đơn cho N phòng đã đủ chỉ số" (ConfirmDialog có tổng dự tính + cảnh báo nếu còn nháp chưa lưu → `generateInvoicesForRooms`, gọi lại `generateInvoiceForRoom`). Dòng đã có hóa đơn khoá ô nhập, link "Xem hóa đơn".
+- Tiền dự tính tính trên client bằng chính `/lib/billing` (`buildInvoiceInput` + `calculateInvoice`), không viết công thức trong component.
+- **Tách `lib/billing/build-invoice-input.ts`** (+ test): `selectEligibleExtraFees`, `toExtraFeeItems`, `otherFeesFromConfig`, `buildInvoiceInput`. Logic này trước viết lặp ở `generateInvoiceForRoom` và cron `/api/cron/auto-invoice` — giờ cả hai + màn Chốt tháng dùng chung. Không đổi công thức (docs/BILLING.md § 7, 7e).
+- Dashboard: thẻ "Phòng cần tạo hóa đơn" và link trong khối Việc cần làm trỏ `/closing` (thay `#viec-can-lam` / trang phòng).
+- Đã chạy thử luồng đầy đủ với mock Supabase ghi trong bộ nhớ: nhập → dự tính (đối chiếu tay 3 phòng: 1 đồng hồ + phụ phí, nước m³, 2 đồng hồ + phụ thu) → lưu → tạo hàng loạt → trạng thái "Đã tạo" với tổng khớp số dự tính.
+
+**Vì sao:** việc đầu tháng (nhập chỉ số → tạo hóa đơn) nằm rải ở nhiều trang và phải làm từng phòng.
+**File liên quan:** `app/(admin)/closing/*`, `lib/billing/build-invoice-input.ts`, `lib/billing/meter-reading.ts`, `lib/billing/__tests__/{build-invoice-input,meter-reading}.test.ts`, `app/(admin)/rooms/[roomId]/actions.ts`, `app/api/cron/auto-invoice/route.ts`, `app/(admin)/dashboard/page.tsx`, `components/admin-nav.tsx`, `docs/{BILLING,SERVER_ACTIONS}.md`.
+
+---
+
 ## 2026-11-30 — Tenant: trạng thái phụ phí + hủy, menu gọn, hồ sơ có liên hệ chủ nhà (issue #10)
 
 - `/extra-fees`: mỗi khoản đã khai hiện badge (Chờ duyệt / Đã duyệt / Từ chối — `declared` và `pending` đều là "Chờ duyệt" với tenant), số tiền đã duyệt, link "Nằm trong hóa đơn tháng …" (`extra_fees.invoice_id`). Khoản đang chờ có nút **Hủy** (ConfirmDialog) → Server Action `cancelMyExtraFee`. Form khai có chip chọn nhanh: Thêm người ở, Gửi thêm xe, Sửa chữa; "Đã gửi" thành toast.
