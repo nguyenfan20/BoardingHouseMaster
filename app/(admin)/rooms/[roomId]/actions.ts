@@ -225,41 +225,8 @@ export async function generateInvoiceForRoom(roomId: string, month: string): Pro
   return { success: true, totalAmount: breakdown.totalAmount };
 }
 
-export async function markInvoicePaid(invoiceId: string, roomId: string) {
-  await requireAdmin();
-  const supabase = await createClient();
-
-  const { data: invoice, error } = await supabase
-    .from("invoices")
-    .update({ status: "paid" })
-    .eq("id", invoiceId)
-    .select("id, room_id, month, total_amount")
-    .single();
-
-  if (error || !invoice) throw error ?? new Error("Không thể cập nhật hóa đơn.");
-
-  // Thông báo cho các tenant trong phòng
-  try {
-    const { data: tenants } = await supabase.from("users").select("id").eq("room_id", roomId);
-    if (tenants && tenants.length > 0) {
-      for (const t of tenants) {
-        await createNotification({
-          userId: t.id,
-          type: "invoice_paid",
-          title: `Hóa đơn tháng ${formatMonthLabel(invoice.month)} đã thanh toán`,
-          body: `Hóa đơn số tiền ${invoice.total_amount.toLocaleString("vi-VN")} đ đã được xác nhận thanh toán.`,
-          relatedTable: "invoices",
-          relatedId: invoice.id,
-        });
-      }
-    }
-  } catch {
-    // Non-blocking
-  }
-
-  revalidatePath(`/rooms/${roomId}`);
-  revalidatePath("/dashboard");
-}
+// markInvoicePaid / undoInvoicePaid: chuyển sang app/(admin)/room-invoices/actions.ts (issue #12)
+// để danh sách hóa đơn, chi tiết hóa đơn và trang phòng dùng chung.
 
 export async function listRoomInvites(roomId: string) {
   await requireAdmin();

@@ -145,7 +145,7 @@ export default async function AdminDashboardPage() {
 
           {/* "Còn phải thu" — thẻ số quan trọng nhất (issue #8) */}
           <Link
-            href="/room-invoices?status=unpaid"
+            href="/room-invoices?month=all&status=unpaid"
             className={cn("block rounded-xl bg-white/70 px-5 py-4 transition-colors duration-150 ease-out hover:bg-white md:min-w-[260px]", FOCUS_RING)}
           >
             <p className="text-sm text-neutral-600">Còn phải thu</p>

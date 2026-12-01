@@ -23,3 +23,12 @@ export function formatDateTimeLabel(iso: string): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+
+/**
+ * "dd/MM/YYYY" theo lịch Việt Nam cho một thời điểm (timestamptz). Không dùng getDate() trực tiếp
+ * vì server Vercel chạy UTC — thời điểm 00:00–07:00 giờ VN sẽ ra ngày hôm trước.
+ */
+export function formatVnDate(iso: string): string {
+  const vn = new Date(new Date(iso).getTime() + 7 * 60 * 60 * 1000);
+  return `${String(vn.getUTCDate()).padStart(2, "0")}/${String(vn.getUTCMonth() + 1).padStart(2, "0")}/${vn.getUTCFullYear()}`;
+}

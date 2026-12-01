@@ -60,7 +60,11 @@ xem RLS.md § Lưu ý triển khai).
   (VD "Phong 101 T11 2026", không dấu, ≤ 25 ký tự) — cron `/api/cron/auto-invoice` dùng cùng hàm.
   Sau khi tạo mới (không phải update) → `createNotification` type `invoice_created` cho các user
   của phòng đó.
-- `markInvoicePaid(invoiceId)` — set `status = 'paid'` + `createNotification` type `invoice_paid`.
+- `markInvoicePaid(invoiceId)` — **ở `app/(admin)/room-invoices/actions.ts`** (dùng chung danh sách,
+  chi tiết hóa đơn, trang phòng — issue #12). Chỉ đổi khi đang `unpaid`: `status = 'paid'`,
+  `paid_at = now()` + `createNotification` type `invoice_paid` cho tenant của phòng.
+- `undoInvoicePaid(invoiceId)` — hoàn tác (nút "Hoàn tác" trên toast): chỉ khi đang `paid` → `unpaid`,
+  `paid_at = null`, xoá thông báo `invoice_paid` của hóa đơn đó (service role).
 
 ## Admin — Chốt tháng (`app/(admin)/closing/actions.ts`, issue #11)
 - `saveClosingReadings(roomId, month, readings)` — lưu chỉ số điện (1 hoặc 2 đồng hồ) + nước

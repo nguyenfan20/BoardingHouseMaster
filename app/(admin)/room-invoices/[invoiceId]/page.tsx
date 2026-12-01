@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { InvoiceCard } from "@/components/invoice-card";
 import { PageHeader } from "@/components/ui/page-header";
-import { formatMonthLabel } from "@/lib/utils";
+import { formatMonthLabel, formatVnDate } from "@/lib/utils";
+import { MarkPaidButton } from "../mark-paid-button";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,24 @@ export default async function AdminInvoiceDetailPage({ params }: { params: Promi
       <PageHeader
         back={{ href: "/room-invoices", label: "Danh sách hóa đơn" }}
         title={`Hóa đơn ${room?.name ?? ""} · Tháng ${formatMonthLabel(invoice.month)}`}
+        description={
+          invoice.status === "paid"
+            ? invoice.paid_at
+              ? `Đã thu ngày ${formatVnDate(invoice.paid_at)}`
+              : "Đã thu (trước khi có ghi nhận ngày thu)"
+            : "Chưa thanh toán"
+        }
+        action={
+          invoice.status === "unpaid" && (
+            <MarkPaidButton
+              invoiceId={invoice.id}
+              roomName={room?.name ?? "Phòng"}
+              month={invoice.month}
+              totalAmount={invoice.total_amount}
+              variant="primary"
+            />
+          )
+        }
       />
       <InvoiceCard invoice={invoice} roomName={room?.name} />
     </div>

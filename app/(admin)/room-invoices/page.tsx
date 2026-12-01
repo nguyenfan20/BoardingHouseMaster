@@ -1,44 +1,45 @@
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { StatusBadge } from "@/components/ui/badge";
-import Link from "next/link";
 import { EmptyState } from "@/components/ui/empty-state";
-import { FOCUS_RING } from "@/components/ui/styles";
 import { DataList } from "@/components/ui/data-list";
 import { PageHeader } from "@/components/ui/page-header";
 import { NoInvoicesIllustration } from "@/components/illustrations";
-import { cn, formatMonthLabel } from "@/lib/utils";
+import { formatMonthLabel, formatVnDate } from "@/lib/utils";
+import { parseInvoiceFilters, summarizeInvoices } from "@/lib/invoice-filters";
 import { SendInvoiceButton } from "./send-invoice-button";
+import { MarkPaidButton } from "./mark-paid-button";
+import { InvoiceFilterBar } from "./invoice-filter-bar";
 
 export const dynamic = "force-dynamic";
-
-const FILTERS: { value: "unpaid" | "paid" | null; label: string }[] = [
-  { value: null, label: "Tất cả" },
-  { value: "unpaid", label: "Chưa thanh toán" },
-  { value: "paid", label: "Đã thanh toán" },
-];
 
 export default async function AdminInvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ month?: string; status?: string; room?: string }>;
 }) {
-  // Lọc tối thiểu theo trạng thái (link "Còn phải thu" trên dashboard). Bộ lọc đầy đủ: issue #12.
-  const { status } = await searchParams;
-  const statusFilter = status === "unpaid" || status === "paid" ? status : null;
-
+  const params = await searchParams;
   const supabase = await createClient();
-  let invoiceQuery = supabase
-    .from("invoices")
-    .select("id, room_id, month, total_amount, status")
-    .order("month", { ascending: false })
-    .limit(100);
-  if (statusFilter) invoiceQuery = invoiceQuery.eq("status", statusFilter);
 
-  const [{ data: invoices }, { data: rooms }, { data: tenants }] = await Promise.all([
-    invoiceQuery,
-    supabase.from("rooms").select("id, name"),
+  // Danh sách kỳ có hóa đơn (cho ô chọn Kỳ) + phòng/tenant.
+  const [{ data: monthRows }, { data: rooms }, { data: tenants }] = await Promise.all([
+    supabase.from("invoices").select("month").order("month", { ascending: false }),
+    supabase.from("rooms").select("id, name").order("created_at", { ascending: true }),
     supabase.from("users").select("id, room_id").eq("role", "tenant"),
   ]);
+  const months = [...new Set((monthRows ?? []).map((r) => r.month))];
+  const latestMonth = months[0] ?? null;
+  // Mặc định kỳ mới nhất; ?month=all | YYYY-MM, ?status=unpaid|paid, ?room=<id> (link từ dashboard).
+  const filters = parseInvoiceFilters(params, latestMonth);
+
+  // Không giới hạn số dòng: dòng tổng Đã thu / Còn nợ phải tính trên toàn bộ bộ lọc.
+  let invoiceQuery = supabase
+    .from("invoices")
+    .select("id, room_id, month, total_amount, status, paid_at")
+    .order("month", { ascending: false });
+  if (filters.month) invoiceQuery = invoiceQuery.eq("month", filters.month);
+  if (filters.status) invoiceQuery = invoiceQuery.eq("status", filters.status);
+  if (filters.roomId) invoiceQuery = invoiceQuery.eq("room_id", filters.roomId);
+  const { data: invoices } = await invoiceQuery;
 
   // Service role vì RLS chỉ cho mỗi user đọc thông báo của chính mình (docs/RLS.md § notifications).
   const { data: readNotifs } = await createServiceRoleClient()
@@ -57,42 +58,39 @@ export default async function AdminInvoicesPage({
     return { ...inv, roomName: roomNameById.get(inv.room_id) ?? "Phòng đã xoá", seen, total: roomTenants.length };
   });
 
+  const totals = summarizeInvoices(rows);
+  // Cùng kỳ thì xếp theo tên phòng cho dễ dò.
+  rows.sort((a, b) => b.month.localeCompare(a.month) || a.roomName.localeCompare(b.roomName, "vi"));
+  const isFiltered = filters.month !== latestMonth || filters.status !== null || filters.roomId !== null;
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Hóa đơn"
-        description="Xem hóa đơn của các phòng và gửi thông báo cho người thuê chưa xem."
+        description="Lọc theo kỳ, trạng thái, phòng; ghi nhận đã thu và nhắc người thuê chưa xem hóa đơn."
       />
 
-      <nav aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => {
-          const active = f.value === statusFilter;
-          return (
-            <Link
-              key={f.label}
-              href={f.value ? `/room-invoices?status=${f.value}` : "/room-invoices"}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "rounded-full border px-3 py-1 text-sm transition-colors duration-150 ease-out",
-                FOCUS_RING,
-                active
-                  ? "border-brand-600 bg-brand-600 text-white"
-                  : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50"
-              )}
-            >
-              {f.label}
-            </Link>
-          );
-        })}
-      </nav>
+      <InvoiceFilterBar filters={filters} latestMonth={latestMonth} months={months} rooms={rooms ?? []} />
+
+      {/* Dòng tổng của bộ lọc hiện tại */}
+      <dl className="grid grid-cols-2 gap-3 sm:max-w-xl">
+        <div className="rounded-xl border border-neutral-200 bg-white p-4">
+          <dt className="text-sm text-neutral-600">Đã thu ({totals.paidCount})</dt>
+          <dd className="mt-1 text-xl font-semibold tabular-nums text-brand-700">{totals.paidAmount.toLocaleString("vi-VN")} đ</dd>
+        </div>
+        <div className="rounded-xl border border-neutral-200 bg-white p-4">
+          <dt className="text-sm text-neutral-600">Còn nợ ({totals.unpaidCount})</dt>
+          <dd className="mt-1 text-xl font-semibold tabular-nums text-neutral-900">{totals.unpaidAmount.toLocaleString("vi-VN")} đ</dd>
+        </div>
+      </dl>
 
       {rows.length === 0 ? (
         <EmptyState
           illustration={<NoInvoicesIllustration />}
-          title={statusFilter === "unpaid" ? "Không còn hóa đơn chưa thanh toán" : "Chưa có hóa đơn nào"}
+          title={isFiltered ? "Không có hóa đơn khớp bộ lọc" : "Chưa có hóa đơn nào"}
           description={
-            statusFilter === "unpaid"
-              ? "Mọi hóa đơn đã được thu tiền."
+            isFiltered
+              ? "Thử chọn kỳ khác, “Mọi kỳ” hoặc bỏ lọc trạng thái/phòng."
               : "Hóa đơn tạo từ trang từng phòng hoặc tự động theo ngày chốt sẽ hiện ở đây."
           }
         />
@@ -110,11 +108,22 @@ export default async function AdminInvoicesPage({
               header: "Đã xem",
               cell: (inv) => (inv.total === 0 ? "Chưa có người thuê" : `${inv.seen}/${inv.total}`),
             },
-            { header: "Trạng thái", cell: (inv) => <StatusBadge status={inv.status as "paid" | "unpaid"} /> },
+            {
+              header: "Trạng thái",
+              cell: (inv) => (
+                <span className="inline-flex flex-col items-end gap-0.5 md:items-start">
+                  <StatusBadge status={inv.status as "paid" | "unpaid"} />
+                  {inv.paid_at && <span className="text-xs text-neutral-500">ngày {formatVnDate(inv.paid_at)}</span>}
+                </span>
+              ),
+            },
           ]}
           rowAction={(inv) =>
-            inv.status === "unpaid" && inv.total > 0 && inv.seen < inv.total ? (
-              <SendInvoiceButton invoiceId={inv.id} />
+            inv.status === "unpaid" ? (
+              <>
+                {inv.total > 0 && inv.seen < inv.total && <SendInvoiceButton invoiceId={inv.id} />}
+                <MarkPaidButton invoiceId={inv.id} roomName={inv.roomName} month={inv.month} totalAmount={inv.total_amount} />
+              </>
             ) : null
           }
         />
