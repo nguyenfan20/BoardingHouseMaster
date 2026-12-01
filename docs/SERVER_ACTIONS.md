@@ -43,7 +43,9 @@ xem RLS.md § Lưu ý triển khai).
   Bao gồm `billingDay` (ngày chốt tiền của phòng) — kẹp về 1..28 bằng `normalizeBillingDay()`.
 
 ## Admin — Bank info (`app/(admin)/bank-info/actions.ts`)
-- `upsertBankInfo(input)`
+- `upsertBankInfo(input)` — trả `{ success, error }`. `bankCode` phải có trong `lib/banks.ts` (lưu BIN; mã cũ
+  không có trong danh sách chỉ được giữ nguyên, không nhập mới tuỳ ý), STK 6–19 chữ số, tên chủ TK
+  chuẩn hoá `normalizeAccountName` (IN HOA không dấu) — issue #14.
 - `updateMyContact(fullName, phone)` — admin sửa họ tên/SĐT của chính mình (`users`), hiển thị
   cho tenant ở trang Hồ sơ làm "Liên hệ chủ nhà" (nút Gọi/Zalo).
 

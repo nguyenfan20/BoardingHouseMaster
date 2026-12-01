@@ -19,6 +19,20 @@ Format mỗi entry:
 
 ---
 
+## 2026-12-01 — Ngân hàng: chọn theo tên + QR xem trước (issue #14)
+
+- `lib/banks.ts` (+ test): danh sách tĩnh 33 ngân hàng phổ biến (BIN, mã viết tắt, tên ngắn, tên đầy đủ), `findBank` (theo BIN hoặc mã viết tắt — `bank_code` cũ có thể là "VCB"), `bankLabel`, `searchBanks` (không dấu). **BIN điền theo chuẩn NAPAS/VietQR nhưng chưa đối chiếu tự động được** (môi trường dev chặn `api.vietqr.io`) — nên kiểm tra lại bằng QR xem trước.
+- Trang Ngân hàng: `BankPicker` (ô tìm + danh sách, ↑/↓/Enter) thay ô gõ mã BIN; mã đang lưu không có trong danh sách vẫn hiện để giữ nguyên. Tên chủ TK tự IN HOA không dấu khi gõ (`normalizeAccountName`, `lib/text.ts`); STK chỉ nhận số.
+- QR xem trước (1.000 đ, "Kiem tra QR") dựng bằng `buildVietQrUrl`, cập nhật 600 ms sau khi ngừng gõ; ảnh lỗi → báo "Không tải được QR xem trước".
+- `upsertBankInfo` trả `{ success, error }` thay vì throw, kiểm tra ngân hàng/STK/tên ở server, lưu BIN (mã cũ "VCB" lưu lại thành "970436").
+- Thông tin chuyển khoản phía tenant (PaymentPanel) hiện tên ngân hàng thay vì mã.
+- `lib/text.ts → stripDiacritics` dùng chung cho `buildTransferContent` và tên file ảnh QR (trước viết lặp; `lib/vietqr.ts` còn chứa ký tự dấu thô trong regex).
+
+**Vì sao:** admin phải tự gõ mã BIN, gõ sai chỉ phát hiện khi tenant quét QR không được.
+**File liên quan:** `lib/{banks,text,vietqr}.ts`, `lib/__tests__/banks.test.ts`, `app/(admin)/bank-info/{actions.ts,bank-info-form.tsx,bank-picker.tsx}`, `components/payment-panel.tsx`, `docs/SERVER_ACTIONS.md`.
+
+---
+
 ## 2026-12-01 — Quản lý phòng: sửa/ngưng phòng, gỡ người thuê, trang phòng chia tab (issue #13)
 
 - Server Actions mới trong `app/(admin)/rooms/actions.ts`: `updateRoom` (tên, giá thuê, số người — không đổi loại phòng), `setRoomActive` (ngưng/mở lại `is_active`, chặn ngưng khi còn người thuê), `removeTenantFromRoom` (`users.room_id = null`, có ConfirmDialog). `createRoom` trả `{ success, error, roomId }` thay vì throw, nhận thêm ngày chốt + cho tenant tự nhập.
