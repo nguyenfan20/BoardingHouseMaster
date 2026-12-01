@@ -61,6 +61,9 @@ export async function updateBillingConfig(
   if (error) return { success: false, error: "Không thể lưu cấu hình. Vui lòng thử lại." };
 
   revalidatePath("/billing-config");
-  revalidatePath(`/billing-config/${roomId}`);
+  // Form cấu hình giờ nằm ở tab "Cấu hình" của trang phòng (issue #13).
+  revalidatePath(`/rooms/${roomId}`);
+  revalidatePath("/rooms");
+  revalidatePath("/closing");
   return { success: true };
 }

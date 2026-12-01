@@ -8,9 +8,14 @@ Quy ước: mỗi action tự kiểm tra `role` từ session trước khi thao t
 xem RLS.md § Lưu ý triển khai).
 
 ## Admin — Rooms (`app/(admin)/rooms/actions.ts`)
-- `createRoom(input)` — tạo room + billing_config mặc định trong 1 transaction.
-- `updateRoom(id, input)`
-- `deactivateRoom(id)` — set `is_active = false` (không xoá cứng, giữ lịch sử hóa đơn).
+- `createRoom(input)` — tạo room + billing_config mặc định (theo loại phòng) + `billing_day`,
+  `allow_tenant_meter_input` nhập ngay ở `/rooms/new` (issue #13). Trả `{ success, roomId }`.
+- `updateRoom(roomId, { name, basePrice, numOccupants })` — không đổi `room_type` (quyết định số
+  đồng hồ). `num_occupants` chỉ ảnh hưởng hóa đơn tạo sau đó (snapshot).
+- `setRoomActive(roomId, active)` — ngưng/mở lại `rooms.is_active`; chặn ngưng khi còn tenant. Phòng
+  ngưng ẩn khỏi dashboard, Chốt tháng, cron.
+- `removeTenantFromRoom(userId, roomId)` — `users.room_id = null` cho tenant đã trả phòng (RLS:
+  admin UPDATE mọi dòng `users`).
 
 ## Admin — Room invites (`app/(admin)/rooms/[roomId]/actions.ts`)
 - `createRoomInvite(roomId)` — sinh `token` ngẫu nhiên (crypto, đủ entropy để không đoán

@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { MoneyInput } from "@/components/ui/money-input";
 import { useToast } from "@/components/ui/toast";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { RoomType, WaterCalcType } from "@/types";
 import { createRoom } from "./actions";
 
@@ -21,7 +23,8 @@ const WATER_CALC_OPTIONS: { value: WaterCalcType; label: string }[] = [
   { value: "per_m3", label: "Theo khối (m³)" },
 ];
 
-export function CreateRoomForm({ onDone }: { onDone: () => void }) {
+export function CreateRoomForm() {
+  const router = useRouter();
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
@@ -33,18 +36,23 @@ export function CreateRoomForm({ onDone }: { onDone: () => void }) {
 
     setIsPending(true);
     try {
-      await createRoom({
-        name: String(fd.get("name") ?? ""),
+      const name = String(fd.get("name") ?? "");
+      const result = await createRoom({
+        name,
         roomType: fd.get("roomType") as RoomType,
         basePrice: Number(fd.get("basePrice")),
         numOccupants: Number(fd.get("numOccupants") || 1),
         waterCalcType: fd.get("waterCalcType") as WaterCalcType,
         waterRate: Number(fd.get("waterRate")),
+        billingDay: Number(fd.get("billingDay") || 1),
+        allowTenantMeterInput: fd.get("allowTenantMeterInput") === "on",
       });
-      toast({ message: `Đã tạo ${String(fd.get("name") ?? "phòng")}.` });
-      onDone();
-    } catch {
-      setError("Không thể tạo phòng. Vui lòng thử lại.");
+      if (!result.success || !result.roomId) {
+        setError(result.error ?? "Không thể tạo phòng. Vui lòng thử lại.");
+        return;
+      }
+      toast({ message: `Đã tạo ${name.trim()}.` });
+      router.push(`/rooms/${result.roomId}?tab=nguoi-thue`);
     } finally {
       setIsPending(false);
     }
@@ -65,6 +73,25 @@ export function CreateRoomForm({ onDone }: { onDone: () => void }) {
         defaultValue={150000}
         required
       />
+      <Input
+        id="billingDay"
+        name="billingDay"
+        label="Ngày chốt hằng tháng"
+        hint="1–31. Từ ngày này hệ thống nhắc chốt chỉ số và tạo hóa đơn cho phòng."
+        type="number"
+        min={1}
+        max={31}
+        defaultValue={1}
+        required
+      />
+      <div className="sm:col-span-2">
+        <Checkbox
+          id="allowTenantMeterInput"
+          name="allowTenantMeterInput"
+          label="Cho tenant tự nhập chỉ số điện/nước"
+          description="Tắt thì chỉ quản lý nhập chỉ số (ở Chốt tháng hoặc trang phòng)."
+        />
+      </div>
 
       {error && <p className="text-sm text-error-600 sm:col-span-2">{error}</p>}
 
@@ -72,7 +99,7 @@ export function CreateRoomForm({ onDone }: { onDone: () => void }) {
         <Button type="submit" isLoading={isPending}>
           Tạo phòng
         </Button>
-        <Button type="button" variant="secondary" onClick={onDone}>
+        <Button type="button" variant="secondary" onClick={() => router.push("/rooms")}>
           Huỷ
         </Button>
       </div>
