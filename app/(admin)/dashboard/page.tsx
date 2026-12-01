@@ -107,7 +107,7 @@ export default async function AdminDashboardPage() {
   const stats = [
     { label: "Phòng đang hoạt động", value: (rooms?.length ?? 0).toLocaleString("vi-VN"), href: "/rooms" },
     { label: "Phụ phí chờ duyệt", value: (pendingFeeCount ?? 0).toLocaleString("vi-VN"), href: "/extra-fees-review" },
-    { label: "Phòng cần tạo hóa đơn", value: dueRooms.length.toLocaleString("vi-VN"), href: "#viec-can-lam" },
+    { label: "Phòng cần tạo hóa đơn", value: dueRooms.length.toLocaleString("vi-VN"), href: "/closing" },
   ];
 
   const firstName = profileResult?.profile.full_name?.trim().split(/\s+/).pop();
@@ -180,7 +180,7 @@ export default async function AdminDashboardPage() {
                   key={room.id}
                   title={room.name}
                   meta={`Kỳ ${formatMonthLabel(room.month)} · chốt ngày ${room.billingDay}`}
-                  action={<Link href={`/rooms/${room.id}`} className={LINK}>Tạo hóa đơn</Link>}
+                  action={<Link href="/closing" className={LINK}>Chốt tháng</Link>}
                 />
               ))}
             </TodoGroup>

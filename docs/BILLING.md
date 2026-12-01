@@ -111,11 +111,34 @@ generateInvoice(roomId, month):
   3. Nếu water_calc_type == 'per_m3': đọc water_readings của room+month
   4. Đọc extra_fees của room+month có status = 'approved'
   5. Tính theo mục 1-5 ở trên → breakdown, totalAmount
-  6. Build qr_url qua lib/vietqr.ts: amount=totalAmount, addInfo="Chuyen khoan qua QR"
+  6. Build qr_url qua lib/vietqr.ts: amount=totalAmount, addInfo=buildTransferContent(tên phòng, month)
   7. Upsert vào invoices theo (room_id, month):
      - nếu invoice cũ tồn tại và status = 'paid' → throw lỗi, không ghi đè
      - ngược lại → upsert breakdown/total_amount/qr_url, giữ status hiện có (không tự đổi paid→unpaid)
 ```
+
+Bước 2-4 + chọn phụ phí là pure function trong `lib/billing/build-invoice-input.ts` (tách ra
+2026-12-01, issue #11 — trước đó viết lặp trong Server Action và cron), dùng chung cho
+`generateInvoiceForRoom`, cron `/api/cron/auto-invoice` và tiền **dự tính** ở màn Chốt tháng:
+
+```
+selectEligibleExtraFees(approvedFees, roomInvoices, month) -> fee rows được đưa vào kỳ `month`:
+  - bỏ fee đã nằm trong hóa đơn ĐÃ THANH TOÁN
+  - fee.month == month → lấy
+  - fee.month <  month → lấy nếu chưa gắn hóa đơn nào hoặc hóa đơn tháng đó đã thanh toán (chuyển kỳ)
+toExtraFeeItems(eligibleFees, month) -> ExtraFeeItem[] (fee chuyển kỳ thêm hậu tố "(T MM/YYYY)" + ghi chú)
+buildInvoiceInput({ room, config, meterReadings, waterReading, extraFees })
+  -> { ok: true, input: CalculateInvoiceInput } | { ok: false, missing: "meter" | "water", error }
+```
+
+Không đổi công thức nào ở mục 1-6 — chỉ dời chỗ code.
+
+## 7e. Cảnh báo điện tăng bất thường (màn Chốt tháng)
+
+`isConsumptionSpike(current, previous, threshold = 0.5)` trong `lib/billing/meter-reading.ts`:
+true khi kỳ trước có tiêu thụ > 0 và kỳ này tăng **hơn** 50% (`current > previous × 1.5`).
+Kỳ trước = 0 hoặc không có → không cảnh báo (không có mốc so sánh). Chỉ là cảnh báo hiển thị,
+không chặn lưu/tạo hóa đơn.
 
 ## 7b. Kỳ tính tiền theo ngày chốt riêng của phòng
 
@@ -165,4 +188,5 @@ File `lib/billing/__tests__/`:
 - `calculate-water.test.ts`: cả 3 loại `per_person` / `fixed` / `per_m3`.
 - `generate-invoice.test.ts`: tổng hợp đầy đủ, có/không extra_fees pending bị loại, upsert khi đã có invoice unpaid, chặn khi invoice đã paid.
 - `billing-cycle.test.ts`: kẹp `billing_day`, kỳ trước/sau ngày chốt, lùi qua mốc năm, `vietnamToday` (00:00–07:00 giờ VN, qua năm), `isInvoiceOverdue`.
-- `meter-reading.test.ts`: chỉ số cũ lấy từ kỳ trước gần nhất, validate chỉ số.
+- `meter-reading.test.ts`: chỉ số cũ lấy từ kỳ trước gần nhất, validate chỉ số, `isConsumptionSpike`.
+- `build-invoice-input.test.ts`: chọn phụ phí (cùng kỳ / chuyển kỳ / đã thanh toán), thiếu chỉ số điện/nước, 1 và 2 đồng hồ, các kiểu tính nước.

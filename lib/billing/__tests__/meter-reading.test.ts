@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { previousNewIndex, validateMeterReading } from "../meter-reading";
+import { isConsumptionSpike, previousNewIndex, validateMeterReading } from "../meter-reading";
 
 describe("previousNewIndex", () => {
   const rows = [
@@ -33,5 +33,18 @@ describe("validateMeterReading", () => {
     expect(validateMeterReading(150, 100)).toMatch(/nhỏ hơn/);
     expect(validateMeterReading(-1, 10)).toMatch(/âm/);
     expect(validateMeterReading(Number.NaN, 10)).toMatch(/số/);
+  });
+});
+
+describe("isConsumptionSpike", () => {
+  it("tăng hơn 50% → cảnh báo, đúng 50% thì không", () => {
+    expect(isConsumptionSpike(151, 100)).toBe(true);
+    expect(isConsumptionSpike(150, 100)).toBe(false);
+    expect(isConsumptionSpike(80, 100)).toBe(false);
+  });
+
+  it("không có kỳ trước hoặc kỳ trước = 0 → không cảnh báo", () => {
+    expect(isConsumptionSpike(100, null)).toBe(false);
+    expect(isConsumptionSpike(100, 0)).toBe(false);
   });
 });

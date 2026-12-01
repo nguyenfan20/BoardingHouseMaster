@@ -62,6 +62,14 @@ xem RLS.md § Lưu ý triển khai).
   của phòng đó.
 - `markInvoicePaid(invoiceId)` — set `status = 'paid'` + `createNotification` type `invoice_paid`.
 
+## Admin — Chốt tháng (`app/(admin)/closing/actions.ts`, issue #11)
+- `saveClosingReadings(roomId, month, readings)` — lưu chỉ số điện (1 hoặc 2 đồng hồ) + nước
+  (nếu `per_m3`) của một phòng trong một lần, `recorded_by = 'admin'`. Validate hết bằng
+  `validateMeterReading` rồi mới ghi; từ chối nếu kỳ đó đã có hóa đơn (sửa ở trang phòng).
+- `generateInvoicesForRooms([{ roomId, month }])` — gọi lần lượt `generateInvoiceForRoom` (cùng
+  logic + thông báo tenant như tạo từng phòng); một phòng lỗi không chặn phòng khác; trả về
+  `{ created, failed }`.
+
 ## Tenant — Meter input (`app/(tenant)/meter-input/actions.ts`)
 - `submitTenantReadings({ single?, indoor?, outdoor?, water? })` — mỗi field là `{ oldIndex, newIndex }`.
   Chỉ chạy nếu `billing_config.allow_tenant_meter_input = true` cho phòng của user hiện tại.

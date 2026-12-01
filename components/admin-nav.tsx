@@ -28,7 +28,7 @@ const svg = (children: React.ReactNode) => (
   </svg>
 );
 
-// Vận hành = việc hằng ngày/hằng tháng; Thiết lập = cấu hình ít khi đổi (issue #8).
+// Vận hành = việc hằng ngày/hằng tháng; Thiết lập = cấu hình ít khi đổi (issue #8). "Chốt tháng": issue #11.
 const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: "Vận hành",
@@ -37,6 +37,11 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
         href: "/dashboard",
         label: "Tổng quan",
         icon: svg(<><rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" /></>),
+      },
+      {
+        href: "/closing",
+        label: "Chốt tháng",
+        icon: svg(<><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /><polyline points="9 16 11 18 15 14" /></>),
       },
       {
         href: "/room-invoices",

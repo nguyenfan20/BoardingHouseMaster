@@ -24,3 +24,12 @@ export function validateMeterReading(oldIndex: number, newIndex: number): string
   if (newIndex < oldIndex) return "Chỉ số mới không được nhỏ hơn chỉ số cũ.";
   return null;
 }
+
+/**
+ * Điện tăng bất thường: kỳ trước có tiêu thụ > 0 và kỳ này vượt quá (1 + threshold) lần
+ * (mặc định > 50%). Kỳ trước không có / bằng 0 → false. docs/BILLING.md § 7e.
+ */
+export function isConsumptionSpike(current: number, previous: number | null | undefined, threshold = 0.5): boolean {
+  if (previous === null || previous === undefined || previous <= 0) return false;
+  return current > previous * (1 + threshold);
+}
