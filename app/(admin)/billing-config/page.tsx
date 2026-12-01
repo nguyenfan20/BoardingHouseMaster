@@ -40,7 +40,7 @@ export default async function AdminBillingConfigPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium text-neutral-900">{room.name}</span>
                   <Link
-                    href={`/billing-config/${room.id}`}
+                    href={`/rooms/${room.id}?tab=cau-hinh`}
                     aria-label={`Sửa cấu hình ${room.name}`}
                     className={cn("rounded-xl px-1 text-sm font-medium text-brand-700 hover:text-brand-600", FOCUS_RING)}
                   >

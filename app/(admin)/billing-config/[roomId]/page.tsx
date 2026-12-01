@@ -1,27 +1,8 @@
-import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { PageHeader } from "@/components/ui/page-header";
-import { BillingConfigForm } from "./billing-config-form";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
+// Cấu hình tính tiền đã gộp vào tab "Cấu hình" của trang phòng (issue #13). Giữ route này để link
+// cũ (bookmark, thông báo) vẫn dẫn đúng chỗ.
 export default async function BillingConfigDetailPage({ params }: { params: Promise<{ roomId: string }> }) {
   const { roomId } = await params;
-  const supabase = await createClient();
-
-  const { data: room } = await supabase.from("rooms").select("id, name").eq("id", roomId).single();
-  if (!room) notFound();
-
-  const { data: config } = await supabase.from("billing_config").select("*").eq("room_id", roomId).single();
-  if (!config) notFound();
-
-  return (
-    <div className="max-w-xl space-y-6">
-      <PageHeader
-        back={{ href: "/billing-config", label: "Cấu hình tính tiền" }}
-        title={`Cấu hình tính tiền — ${room.name}`}
-      />
-      <BillingConfigForm roomId={roomId} config={config} />
-    </div>
-  );
+  redirect(`/rooms/${roomId}?tab=cau-hinh`);
 }

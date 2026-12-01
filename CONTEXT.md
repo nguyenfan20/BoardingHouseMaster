@@ -19,6 +19,20 @@ Format mỗi entry:
 
 ---
 
+## 2026-12-01 — Quản lý phòng: sửa/ngưng phòng, gỡ người thuê, trang phòng chia tab (issue #13)
+
+- Server Actions mới trong `app/(admin)/rooms/actions.ts`: `updateRoom` (tên, giá thuê, số người — không đổi loại phòng), `setRoomActive` (ngưng/mở lại `is_active`, chặn ngưng khi còn người thuê), `removeTenantFromRoom` (`users.room_id = null`, có ConfirmDialog). `createRoom` trả `{ success, error, roomId }` thay vì throw, nhận thêm ngày chốt + cho tenant tự nhập.
+- Thêm phòng: trang `/rooms/new` (bỏ form gập `add-room-section`), tạo xong chuyển sang tab Người thuê của phòng mới để tạo link mời.
+- Trang phòng: header có badge trạng thái + nút chính theo kỳ hiện tại ("Chốt kỳ MM/YYYY" nếu chưa có hóa đơn, "Đã thu" nếu chưa thu). Tab qua `?tab=`: **Kỳ này** (chỉ số + tạo hóa đơn) / **Hóa đơn** / **Người thuê** (tài khoản + Gỡ khỏi phòng + link mời) / **Cấu hình** (thông tin phòng + cấu hình tính tiền + ngưng phòng). `GenerateInvoiceSection` có prop `section` để tách form tạo và danh sách.
+- Gộp `/billing-config/[roomId]` vào tab Cấu hình; route cũ `redirect` sang `/rooms/[id]?tab=cau-hinh` (link cũ vẫn chạy). `updateBillingConfig` revalidate thêm trang phòng, `/rooms`, `/closing`.
+- Danh sách phòng thêm cột: người thuê, chỉ số kỳ này (Đã có/Thiếu), hóa đơn kỳ này, ngày chốt; phòng ngưng có badge "Ngưng" và xuống cuối. Nút "Thêm phòng" ở header.
+- Sửa lỗi nhỏ: nhãn của `Field` (Input/Select/MoneyInput) là `inline` nên nằm cùng dòng với ô nhập hẹp (`sm:w-48`) — thêm `block`.
+
+**Vì sao:** đổi giá thuê/số người phải vào Supabase Studio (số người ảnh hưởng thẳng tiền nước), không gỡ được người đã trả phòng, trang phòng dài ~1.800px 4 khối xếp dọc, danh sách phòng thiếu thông tin vận hành.
+**File liên quan:** `app/(admin)/rooms/{actions.ts,page.tsx,create-room-form.tsx,new/page.tsx}`, `app/(admin)/rooms/[roomId]/{page,generate-invoice-section,room-info-form,room-active-toggle,remove-tenant-button}.tsx`, `app/(admin)/billing-config/{page.tsx,[roomId]/page.tsx,[roomId]/actions.ts}`, `components/ui/field.tsx`, `docs/SERVER_ACTIONS.md`.
+
+---
+
 ## 2026-12-01 — Danh sách hóa đơn admin: lọc, tổng, "Đã thu" + hoàn tác, ngày thu (issue #12)
 
 - `/room-invoices` lọc theo **kỳ** (mặc định kỳ mới nhất có hóa đơn; "Mọi kỳ" = `?month=all`), **trạng thái** (chip), **phòng** — tất cả trong query string (`lib/invoice-filters.ts`, có test). Bỏ giới hạn 100 dòng để dòng tổng **Đã thu / Còn nợ** đúng với toàn bộ bộ lọc. Link "Còn phải thu" trên dashboard → `?month=all&status=unpaid` (mặc định kỳ mới nhất sẽ giấu nợ cũ).

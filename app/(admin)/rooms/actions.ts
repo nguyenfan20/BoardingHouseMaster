@@ -3,7 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { normalizeBillingDay } from "@/lib/billing/billing-cycle";
 import type { RoomType, WaterCalcType } from "@/types";
+
+export interface RoomActionResult {
+  success: boolean;
+  error?: string;
+}
 
 export interface CreateRoomInput {
   name: string;
@@ -12,23 +18,35 @@ export interface CreateRoomInput {
   numOccupants: number;
   waterCalcType: WaterCalcType;
   waterRate: number;
+  /** Ngày chốt 1..31 (issue #13 — trước đây luôn mặc định 1, phải vào Cấu hình sửa). */
+  billingDay: number;
+  allowTenantMeterInput: boolean;
 }
 
-export async function createRoom(input: CreateRoomInput) {
-  await requireAdmin();
-  const supabase = await createClient();
+function validateRoomBasics(input: { name: string; basePrice: number; numOccupants: number }): string | null {
+  if (!input.name.trim()) return "Vui lòng nhập tên phòng.";
+  if (!Number.isFinite(input.basePrice) || input.basePrice < 0) return "Giá thuê không hợp lệ.";
+  if (!Number.isInteger(input.numOccupants) || input.numOccupants < 1) return "Số người phải là số nguyên từ 1 trở lên.";
+  return null;
+}
 
+export async function createRoom(input: CreateRoomInput): Promise<RoomActionResult & { roomId?: string }> {
+  await requireAdmin();
+  const invalid = validateRoomBasics(input);
+  if (invalid) return { success: false, error: invalid };
+
+  const supabase = await createClient();
   const { data: room, error } = await supabase
     .from("rooms")
     .insert({
-      name: input.name,
+      name: input.name.trim(),
       room_type: input.roomType,
       base_price: input.basePrice,
       num_occupants: input.numOccupants,
     })
     .select()
     .single();
-  if (error || !room) throw error ?? new Error("Không thể tạo phòng.");
+  if (error || !room) return { success: false, error: "Không thể tạo phòng. Vui lòng thử lại." };
 
   // Mặc định billing_config theo loại phòng — xem docs/BILLING.md §2 (invariant: chỉ MỘT
   // trong hai electricity_tax_percent / dual_meter_surcharge_percent khác 0).
@@ -40,10 +58,91 @@ export async function createRoom(input: CreateRoomInput) {
     dual_meter_surcharge_percent: isMatBang ? 10 : 0,
     water_calc_type: input.waterCalcType,
     water_rate: input.waterRate,
+    billing_day: normalizeBillingDay(input.billingDay),
+    allow_tenant_meter_input: input.allowTenantMeterInput,
     other_fees: [],
   });
-  if (cfgError) throw cfgError;
+  if (cfgError) return { success: false, error: "Đã tạo phòng nhưng không lưu được cấu hình tính tiền — sửa ở tab Cấu hình." };
 
   revalidatePath("/rooms");
-  return room;
+  revalidatePath("/closing");
+  return { success: true, roomId: room.id };
+}
+
+/**
+ * Sửa tên / giá thuê / số người (issue #13). `num_occupants` ảnh hưởng trực tiếp tiền nước tính
+ * theo người — chỉ áp cho hóa đơn tạo SAU khi sửa (hóa đơn cũ giữ snapshot, docs/BILLING.md §6).
+ * Không cho đổi loại phòng ở đây: loại phòng quyết định 1/2 đồng hồ và chỉ số đã nhập.
+ */
+export async function updateRoom(
+  roomId: string,
+  input: { name: string; basePrice: number; numOccupants: number }
+): Promise<RoomActionResult> {
+  await requireAdmin();
+  const invalid = validateRoomBasics(input);
+  if (invalid) return { success: false, error: invalid };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("rooms")
+    .update({ name: input.name.trim(), base_price: input.basePrice, num_occupants: input.numOccupants })
+    .eq("id", roomId);
+  if (error) return { success: false, error: "Không thể lưu thông tin phòng. Vui lòng thử lại." };
+
+  revalidatePath("/rooms");
+  revalidatePath(`/rooms/${roomId}`);
+  revalidatePath("/closing");
+  return { success: true };
+}
+
+/**
+ * Ngưng / mở lại phòng (`rooms.is_active`). Phòng ngưng bị ẩn khỏi dashboard, Chốt tháng và cron
+ * tạo hóa đơn tự động. Chặn ngưng khi phòng còn người thuê — gỡ người thuê trước.
+ */
+export async function setRoomActive(roomId: string, active: boolean): Promise<RoomActionResult> {
+  await requireAdmin();
+  const supabase = await createClient();
+
+  if (!active) {
+    const { count } = await supabase
+      .from("users")
+      .select("id", { count: "exact", head: true })
+      .eq("room_id", roomId)
+      .eq("role", "tenant");
+    if ((count ?? 0) > 0) {
+      return { success: false, error: "Phòng còn người thuê — gỡ người thuê ở tab Người thuê trước khi ngưng phòng." };
+    }
+  }
+
+  const { error } = await supabase.from("rooms").update({ is_active: active }).eq("id", roomId);
+  if (error) return { success: false, error: "Không thể cập nhật trạng thái phòng. Vui lòng thử lại." };
+
+  revalidatePath("/rooms");
+  revalidatePath(`/rooms/${roomId}`);
+  revalidatePath("/dashboard");
+  revalidatePath("/closing");
+  return { success: true };
+}
+
+/**
+ * Gỡ người thuê đã trả phòng: `users.room_id = null` (RLS: admin UPDATE mọi dòng users, docs/RLS.md).
+ * Tài khoản vẫn còn, đăng nhập sẽ thấy "chưa được gán phòng" và không xem được hóa đơn của phòng
+ * cũ nữa (RLS invoices theo my_room_id()). Muốn ở lại phòng khác thì gửi link mời của phòng đó.
+ */
+export async function removeTenantFromRoom(userId: string, roomId: string): Promise<RoomActionResult> {
+  await requireAdmin();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("users")
+    .update({ room_id: null })
+    .eq("id", userId)
+    .eq("room_id", roomId)
+    .eq("role", "tenant")
+    .select("id");
+  if (error) return { success: false, error: "Không thể gỡ người thuê. Vui lòng thử lại." };
+  if (!data || data.length === 0) return { success: false, error: "Người này không còn ở phòng này." };
+
+  revalidatePath(`/rooms/${roomId}`);
+  revalidatePath("/rooms");
+  return { success: true };
 }
