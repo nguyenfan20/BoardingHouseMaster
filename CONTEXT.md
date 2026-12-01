@@ -19,6 +19,19 @@ Format mỗi entry:
 
 ---
 
+## 2026-12-01 — Danh sách hóa đơn admin: lọc, tổng, "Đã thu" + hoàn tác, ngày thu (issue #12)
+
+- `/room-invoices` lọc theo **kỳ** (mặc định kỳ mới nhất có hóa đơn; "Mọi kỳ" = `?month=all`), **trạng thái** (chip), **phòng** — tất cả trong query string (`lib/invoice-filters.ts`, có test). Bỏ giới hạn 100 dòng để dòng tổng **Đã thu / Còn nợ** đúng với toàn bộ bộ lọc. Link "Còn phải thu" trên dashboard → `?month=all&status=unpaid` (mặc định kỳ mới nhất sẽ giấu nợ cũ).
+- Nút **Đã thu** trên từng dòng danh sách, trang chi tiết hóa đơn admin và trang phòng (`room-invoices/mark-paid-button.tsx`): ConfirmDialog → toast có **Hoàn tác** (8 giây).
+- `markInvoicePaid` / `undoInvoicePaid` chuyển về `app/(admin)/room-invoices/actions.ts` (bỏ bản cũ trong `rooms/[roomId]/actions.ts`). Chỉ đổi khi trạng thái đúng (bấm 2 lần không gửi 2 thông báo). Hoàn tác xoá thông báo `invoice_paid` đã gửi cho tenant.
+- Migration `0010_invoices_paid_at.sql`: cột `invoices.paid_at` (SCHEMA Quyết định #13). Hiện "ngày dd/MM/yyyy" ở danh sách + chi tiết; hóa đơn đã thu trước migration ghi "trước khi có ghi nhận ngày thu". `formatVnDate` (mới, `lib/utils.ts`, có test) định dạng theo lịch VN — server UTC.
+- Vùng bấm tối thiểu 40px: `Button`, ô nhập/select (`FIELD`), link tiêu đề trong `DataList`, `CopyButton`, chip lọc thêm `min-h-10`. Đo trên `/room-invoices` mobile: 0/8 phần tử bấm được thấp hơn 40px.
+
+**Vì sao:** danh sách 100 dòng phẳng không lọc được; "đã thanh toán" chỉ bấm được ở trang phòng, bấm nhầm không sửa được, không biết ngày thu; nhiều nút mobile thấp hơn 36px.
+**File liên quan:** `app/(admin)/room-invoices/*`, `app/(admin)/rooms/[roomId]/{actions.ts,generate-invoice-section.tsx,page.tsx}`, `app/(admin)/dashboard/page.tsx`, `lib/invoice-filters.ts`, `lib/utils.ts`, `lib/__tests__/{invoice-filters,utils}.test.ts`, `components/ui/{button,data-list,styles}.ts*`, `components/copy-button.tsx`, `supabase/migrations/0010_invoices_paid_at.sql`, `types/database.ts`, `docs/{SCHEMA,SERVER_ACTIONS}.md`.
+
+---
+
 ## 2026-12-01 — Màn "Chốt tháng": nhập chỉ số + tạo hóa đơn mọi phòng trên một bảng (issue #11)
 
 - Route mới `/closing` (menu Vận hành → "Chốt tháng"). Mỗi phòng một dòng (lg+, dạng bảng) / một thẻ (mobile): kỳ theo `billing_day`, chỉ số cũ tự điền (chỉ số mới kỳ trước; chưa có kỳ trước thì cho nhập), ô chỉ số mới (2 đồng hồ nếu `has_dual_meter`, thêm nước nếu `per_m3`), kWh, tổng tiền dự tính, trạng thái Thiếu chỉ số / Sẵn sàng / Đã tạo / Đã thu, nhãn "Chưa lưu" khi có nháp.

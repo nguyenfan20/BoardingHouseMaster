@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
-import { createServiceRoleClient } from "@/lib/supabase/server";
+import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createNotification } from "@/lib/notifications";
 import { formatMonthLabel } from "@/lib/utils";
 
@@ -50,4 +50,89 @@ export async function sendInvoiceToUnseenTenants(invoiceId: string): Promise<{ s
 
   revalidatePath("/room-invoices");
   return { success: true, sent: unseen.length };
+}
+
+export interface PaidActionResult {
+  success: boolean;
+  error?: string;
+}
+
+function revalidateInvoicePages(roomId: string, invoiceId: string) {
+  revalidatePath(`/rooms/${roomId}`);
+  revalidatePath("/room-invoices");
+  revalidatePath(`/room-invoices/${invoiceId}`);
+  revalidatePath("/dashboard");
+  revalidatePath("/closing");
+  revalidatePath("/invoices");
+}
+
+/**
+ * Xác nhận đã thu tiền: status = paid, paid_at = now() (migration 0010), báo cho tenant của phòng.
+ * Chỉ đổi khi đang `unpaid` — bấm 2 lần không gửi 2 thông báo.
+ */
+export async function markInvoicePaid(invoiceId: string): Promise<PaidActionResult> {
+  await requireAdmin();
+  const supabase = await createClient();
+
+  const { data: invoice, error } = await supabase
+    .from("invoices")
+    .update({ status: "paid", paid_at: new Date().toISOString() })
+    .eq("id", invoiceId)
+    .eq("status", "unpaid")
+    .select("id, room_id, month, total_amount")
+    .maybeSingle();
+  if (error) return { success: false, error: "Không thể cập nhật hóa đơn. Vui lòng thử lại." };
+  if (!invoice) return { success: false, error: "Hóa đơn không tồn tại hoặc đã được ghi nhận thanh toán." };
+
+  try {
+    const { data: tenants } = await supabase.from("users").select("id").eq("room_id", invoice.room_id).eq("role", "tenant");
+    for (const t of tenants ?? []) {
+      await createNotification({
+        userId: t.id,
+        type: "invoice_paid",
+        title: `Hóa đơn tháng ${formatMonthLabel(invoice.month)} đã thanh toán`,
+        body: `Hóa đơn số tiền ${invoice.total_amount.toLocaleString("vi-VN")} đ đã được xác nhận thanh toán.`,
+        relatedTable: "invoices",
+        relatedId: invoice.id,
+      });
+    }
+  } catch {
+    // Non-blocking
+  }
+
+  revalidateInvoicePages(invoice.room_id, invoice.id);
+  return { success: true };
+}
+
+/**
+ * Hoàn tác "đã thu" (bấm nhầm): về `unpaid`, paid_at = null, xoá thông báo `invoice_paid` đã gửi
+ * cho hóa đơn này để tenant không thấy báo nhầm (docs/SCHEMA.md Quyết định #13).
+ */
+export async function undoInvoicePaid(invoiceId: string): Promise<PaidActionResult> {
+  await requireAdmin();
+  const supabase = await createClient();
+
+  const { data: invoice, error } = await supabase
+    .from("invoices")
+    .update({ status: "unpaid", paid_at: null })
+    .eq("id", invoiceId)
+    .eq("status", "paid")
+    .select("id, room_id")
+    .maybeSingle();
+  if (error || !invoice) return { success: false, error: "Không hoàn tác được. Vui lòng tải lại trang." };
+
+  try {
+    // Service role: RLS chỉ cho mỗi user xoá/đọc thông báo của chính mình.
+    await createServiceRoleClient()
+      .from("notifications")
+      .delete()
+      .eq("related_table", "invoices")
+      .eq("related_id", invoiceId)
+      .eq("type", "invoice_paid");
+  } catch {
+    // Non-blocking — hóa đơn đã về unpaid là đủ.
+  }
+
+  revalidateInvoicePages(invoice.room_id, invoice.id);
+  return { success: true };
 }

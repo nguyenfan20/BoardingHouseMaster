@@ -107,6 +107,7 @@ Chỉ dùng khi `water_calc_type = 'per_m3'`.
 | total_amount | numeric | |
 | qr_url | text | |
 | status | text | `'unpaid' \| 'paid'`, default `'unpaid'` |
+| **paid_at** | **timestamptz null** | **lúc admin xác nhận đã thu; null khi `unpaid` (và với hóa đơn đã thu trước migration 0010 — không biết ngày) — Quyết định #13** |
 | created_at | timestamptz | |
 | | | UNIQUE (room_id, month) |
 
@@ -241,3 +242,10 @@ Thông báo cho tenant/admin khi extra_fee được duyệt/từ chối, hóa đ
     `0009_extra_fees_tenant_cancel.sql` thêm policy DELETE cho tenant (docs/RLS.md § extra_fees).
 12. **Liên hệ chủ nhà = `users.phone` của admin**, không thêm cột/bảng; admin sửa ở trang Ngân hàng.
     Tenant thấy họ tên người cùng phòng (không SĐT) — đọc qua `lib/people.ts` (service role).
+
+## Quyết định (2026-12-01 — issue #12, danh sách hóa đơn admin)
+
+13. **`invoices.paid_at`** (migration `0010_invoices_paid_at.sql`): set `now()` khi admin bấm
+    "Đã thu", về `null` khi hoàn tác. Hóa đơn đã thu trước migration giữ `null` (không bịa ngày).
+    Hoàn tác = đổi lại `unpaid` (không có trạng thái riêng), đồng thời xoá thông báo
+    `invoice_paid` của hóa đơn đó để tenant không thấy báo nhầm.

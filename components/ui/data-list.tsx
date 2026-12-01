@@ -36,7 +36,8 @@ export function DataList<T>({
     rowHref ? (
       <Link
         href={rowHref(row)}
-        className={cn("rounded-xl font-semibold text-neutral-900 hover:text-brand-700", FOCUS_RING)}
+        // inline-flex min-h-10: vùng bấm ≥ 40px dù chữ chỉ cao 20px (issue #12).
+        className={cn("inline-flex min-h-10 items-center rounded-xl font-semibold text-neutral-900 hover:text-brand-700", FOCUS_RING)}
       >
         {first.cell(row)}
       </Link>

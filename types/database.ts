@@ -167,6 +167,7 @@ export type Database = {
           created_at: string
           id: string
           month: string
+          paid_at: string | null
           qr_url: string | null
           room_id: string
           status: string
@@ -177,6 +178,7 @@ export type Database = {
           created_at?: string
           id?: string
           month: string
+          paid_at?: string | null
           qr_url?: string | null
           room_id: string
           status?: string
@@ -187,6 +189,7 @@ export type Database = {
           created_at?: string
           id?: string
           month?: string
+          paid_at?: string | null
           qr_url?: string | null
           room_id?: string
           status?: string

@@ -29,7 +29,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         disabled={disabled || isLoading}
         className={cn(
-          "inline-flex items-center justify-center gap-2 rounded-xl py-2 text-sm font-medium transition-colors duration-150 ease-out",
+          // min-h-10: vùng bấm tối thiểu 40px trên cảm ứng (issue #12).
+          "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl py-2 text-sm font-medium transition-colors duration-150 ease-out",
           compact ? "px-3" : "min-w-[6rem] px-4",
           FOCUS_RING,
           "disabled:cursor-not-allowed disabled:opacity-50",

@@ -115,7 +115,7 @@ export default async function RoomDetailPage({ params }: { params: Promise<{ roo
           title="Hóa đơn"
           description="Cần có đủ chỉ số điện (và nước nếu tính theo khối) của tháng trước khi tạo. Phụ phí phát sinh nếu được duyệt sau khi hóa đơn đã thanh toán sẽ tự động chuyển sang hóa đơn tháng tiếp theo."
         />
-        <GenerateInvoiceSection roomId={roomId} billingDay={config?.billing_day ?? 1} invoices={invoices ?? []} />
+        <GenerateInvoiceSection roomId={roomId} roomName={room.name} billingDay={config?.billing_day ?? 1} invoices={invoices ?? []} />
       </Card>
 
       <section className="space-y-3">

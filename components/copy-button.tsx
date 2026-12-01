@@ -27,7 +27,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
       onClick={handleCopy}
       aria-label={`Copy ${label.toLowerCase()}`}
       className={cn(
-        "shrink-0 rounded-xl border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-900 transition-colors duration-150 ease-out hover:bg-neutral-50 active:bg-neutral-100",
+        "min-h-10 shrink-0 rounded-xl border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-900 transition-colors duration-150 ease-out hover:bg-neutral-50 active:bg-neutral-100",
         FOCUS_RING
       )}
     >
