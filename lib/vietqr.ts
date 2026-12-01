@@ -1,6 +1,8 @@
 // Build URL ảnh QR chuyển khoản qua VietQR — không cần backend riêng.
 // Mục 2 & 6, PROJECT.md: https://img.vietqr.io/image/{BANK_CODE}-{ACCOUNT_NO}-{TEMPLATE}.png?amount=...&addInfo=...
 
+import { stripDiacritics } from "./text";
+
 export interface BuildVietQrUrlInput {
   bankCode: string;
   accountNo: string;
@@ -64,11 +66,7 @@ const TRANSFER_CONTENT_MAX = 25;
  * Bỏ dấu + ký tự đặc biệt vì nhiều ngân hàng không nhận.
  */
 export function buildTransferContent(roomName: string, month: string): string {
-  const plainRoom = roomName
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "D")
+  const plainRoom = stripDiacritics(roomName)
     .replace(/[^A-Za-z0-9 ]/g, " ")
     .replace(/\s+/g, " ")
     .trim();

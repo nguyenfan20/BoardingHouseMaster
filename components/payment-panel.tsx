@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { CopyButton } from "@/components/copy-button";
 import type { TransferInfo } from "@/lib/payment";
+import { bankLabel } from "@/lib/banks";
+import { stripDiacritics } from "@/lib/text";
 
 export function PaymentPanel({
   qrUrl,
@@ -101,7 +103,7 @@ export function PaymentPanel({
 
       {transfer ? (
         <dl className="mt-4 divide-y divide-neutral-100 rounded-xl border border-neutral-200">
-          <TransferRow label="Ngân hàng" value={transfer.bankCode} />
+          <TransferRow label="Ngân hàng" value={bankLabel(transfer.bankCode)} />
           <TransferRow label="Số tài khoản" value={transfer.accountNo} copy />
           {transfer.accountName && <TransferRow label="Chủ tài khoản" value={transfer.accountName} />}
           <TransferRow label="Số tiền" value={amountText!} copyValue={String(transfer.amount)} copy />
@@ -142,11 +144,7 @@ function TransferRow({
 /** Chromium bỏ qua thuộc tính download có ký tự có dấu → đổi "Phòng 101" thành "Phong-101". */
 function asciiFileName(name: string) {
   return (
-    name
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/đ/g, "d")
-      .replace(/Đ/g, "D")
+    stripDiacritics(name)
       .replace(/[^A-Za-z0-9._-]+/g, "-")
       .replace(/^-+|-+$/g, "") || "QR"
   );
