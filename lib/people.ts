@@ -36,3 +36,22 @@ export async function getAdminIds(): Promise<string[]> {
   const { data } = await createServiceRoleClient().from("users").select("id").eq("role", "admin");
   return (data ?? []).map((u) => u.id);
 }
+
+/**
+ * "Chỉ số mới kỳ trước" của từng đồng hồ cho kỳ `month` — kỳ trước có thể thuộc lượt thuê của người
+ * thuê trước, tenant hiện tại không đọc được qua RLS (migration 0011). Chỉ trả về con số.
+ */
+export async function getPreviousNewIndexes(
+  roomId: string,
+  month: string
+): Promise<{ single?: number; indoor?: number; outdoor?: number; water?: number }> {
+  const supabase = createServiceRoleClient();
+  const [{ data: meters }, { data: waters }] = await Promise.all([
+    supabase.from("meter_readings").select("meter_type, month, new_index").eq("room_id", roomId).lt("month", month),
+    supabase.from("water_readings").select("month, new_index").eq("room_id", roomId).lt("month", month),
+  ]);
+  const latest = <T extends { month: string; new_index: number }>(rows: T[]) =>
+    rows.reduce<T | undefined>((best, r) => (!best || r.month > best.month ? r : best), undefined)?.new_index;
+  const byType = (t: string) => latest((meters ?? []).filter((m) => m.meter_type === t));
+  return { single: byType("single"), indoor: byType("indoor"), outdoor: byType("outdoor"), water: latest(waters ?? []) };
+}

@@ -17,6 +17,22 @@ xem RLS.md § Lưu ý triển khai).
 - `removeTenantFromRoom(userId, roomId)` — `users.room_id = null` cho tenant đã trả phòng (RLS:
   admin UPDATE mọi dòng `users`).
 
+## Admin — Lượt thuê (`app/(admin)/rooms/[roomId]/tenancy-actions.ts`, Quyết định #14)
+- `startTenancy(roomId, { moveInDate, depositMonths: 1|2, startMonth? })` — "Nhận phòng": phòng phải
+  đang hoạt động và trống. Cọc = giá phòng × số tháng. Kỳ đầu mặc định `firstMonthForMoveIn`; chọn
+  tay thì phải sau kỳ quyết toán của lượt trước.
+- `updateTenancyDeposit(tenancyId, 1|2)` — đặt/sửa cọc cho lượt thuê đang ở (lượt thuê tạo từ dữ
+  liệu cũ chưa có cọc).
+- `settleTenancy(tenancyId, { moveOutDate, readings, handoverItems, handoverNote, deductUnpaid })` —
+  "Trả phòng": lưu chỉ số cuối cho kỳ `settlementMonthFor`, tính kỳ cuối đủ tháng bằng
+  `buildInvoiceInput`/`calculateInvoice`, `calculateSettlement` (docs/BILLING.md § 9), upsert hóa đơn
+  `kind = 'settlement'` (`total_amount` = còn phải trả; QR chỉ khi > 0), gắn phụ phí, đánh dấu hóa đơn
+  chưa thu đã trừ vào cọc là `paid`, đóng lượt thuê, `users.room_id = null` cho thành viên, báo tenant.
+- Ràng buộc liên quan: `createRoomInvite` cần lượt thuê đang ở; `registerWithInvite` thêm người đăng
+  ký vào `tenancy_members`; `generateInvoiceForRoom` + cron gán `tenancy_id`, từ chối kỳ không thuộc
+  lượt thuê nào và không đè hóa đơn quyết toán; `removeTenantFromRoom` ghi `until_month`, không cho gỡ
+  người cuối (dùng Trả phòng); `setRoomActive(false)` không cho khi còn lượt thuê.
+
 ## Admin — Room invites (`app/(admin)/rooms/[roomId]/actions.ts`)
 - `createRoomInvite(roomId)` — sinh `token` ngẫu nhiên (crypto, đủ entropy để không đoán
   được), insert `room_invites` với `expires_at = now() + 7 ngày`, trả về URL đầy đủ

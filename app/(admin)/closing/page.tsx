@@ -31,6 +31,7 @@ export default async function ClosingPage() {
     { data: waterReadings },
     { data: invoices },
     { data: approvedFees },
+    { data: activeTenancies },
   ] = await Promise.all([
     supabase
       .from("rooms")
@@ -45,14 +46,20 @@ export default async function ClosingPage() {
       .from("extra_fees")
       .select("id, room_id, fee_name, amount, note, status, month, invoice_id")
       .eq("status", "approved"),
+    // Chỉ chốt phòng đang có lượt thuê (docs/SCHEMA.md Quyết định #14).
+    supabase.from("tenancies").select("room_id, start_month").is("end_month", null),
   ]);
+  const tenancyByRoom = new Map((activeTenancies ?? []).map((t) => [t.room_id, t]));
 
   const configByRoom = new Map((configs ?? []).map((c) => [c.room_id, c]));
 
   const rows: ClosingRow[] = (rooms ?? []).flatMap((room) => {
     const config = configByRoom.get(room.id);
-    if (!config) return [];
+    const tenancy = tenancyByRoom.get(room.id);
+    if (!config || !tenancy) return [];
     const month = billingMonthFor(config.billing_day);
+    // Người mới vào chưa tới kỳ đầu → chưa có gì để chốt.
+    if (month < tenancy.start_month) return [];
     const prevMonth = shiftMonth(month, 1);
     const roomMeters = (meterReadings ?? []).filter((r) => r.room_id === room.id);
     const roomWater = (waterReadings ?? []).filter((r) => r.room_id === room.id);
@@ -120,7 +127,9 @@ export default async function ClosingPage() {
     <div className="space-y-6">
       <PageHeader
         title="Chốt tháng"
-        description="Nhập chỉ số và tạo hóa đơn cho mọi phòng trên một màn. Kỳ của mỗi phòng tính theo ngày chốt riêng."
+        description={`Nhập chỉ số và tạo hóa đơn cho mọi phòng đang cho thuê. Kỳ của mỗi phòng tính theo ngày chốt riêng.${
+          (rooms?.length ?? 0) > rows.length ? ` ${(rooms?.length ?? 0) - rows.length} phòng trống/chưa tới kỳ đầu không hiện ở đây.` : ""
+        }`}
       />
       {rows.length === 0 ? (
         <EmptyState

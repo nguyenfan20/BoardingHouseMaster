@@ -19,6 +19,21 @@ Format mỗi entry:
 
 ---
 
+## 2026-12-08 — Lượt thuê, tiền cọc, trả phòng + quyết toán; tenant chỉ xem hóa đơn của lượt thuê mình
+
+- **Lỗi lộ dữ liệu đã sửa:** trước đây RLS cho tenant xem mọi `invoices`/`extra_fees`/`meter_readings`/`water_readings` theo `room_id` → người thuê mới thấy toàn bộ hóa đơn, phụ phí, chỉ số của người thuê trước; người đã bị gỡ thì mất hết lịch sử của chính mình.
+- Bảng mới `tenancies` (lượt thuê: ngày vào, kỳ đầu/cuối, cọc 1|2 tháng, ghi chú bàn giao, hóa đơn quyết toán) + `tenancy_members`; `invoices.tenancy_id`, `invoices.kind ('monthly'|'settlement')`. Migration `0011_tenancies.sql`: RLS SELECT 4 bảng trên đổi sang `tenant_can_see_room_month(room_id, month)`; `rooms_select` thêm phòng của lượt thuê cũ. Đã chạy thử trên Postgres tạm: người cũ thấy đúng kỳ của mình, người mới chỉ thấy từ kỳ đầu, bạn cùng phòng rời sớm chỉ thấy tới `until_month`, chặn 2 lượt thuê đang ở cùng phòng.
+- Backfill (chủ dự án chọn): phòng đang có tenant → 1 lượt thuê, kỳ đầu = kỳ chứa ngày đăng ký sớm nhất của phòng; hóa đơn trước kỳ đó chỉ admin xem; cọc = null (admin chọn sau ở tab Người thuê).
+- Quy trình mới ở trang phòng: **Nhận phòng** (ngày vào, cọc 1/2 tháng = giá phòng × tháng, kỳ đầu gợi ý `firstMonthForMoveIn`) → link mời (bắt buộc có lượt thuê) → **Trả phòng** (hộp thoại: ngày trả, chỉ số cuối, khoản bàn giao như tiền vệ sinh/sửa chữa/mất chìa khoá, ghi chú, tuỳ chọn trừ hóa đơn chưa thu vào cọc, xem trước quyết toán) → hóa đơn quyết toán. Có thẻ lượt thuê hiện tại + danh sách lượt thuê trước.
+- Hóa đơn quyết toán (`lib/billing/settlement.ts`, có test; docs/BILLING.md § 9): kỳ cuối **tính đủ tháng** + khoản bàn giao + nợ cũ (nếu chọn) − cọc → "Hoàn lại tiền cọc" hoặc "Còn phải trả thêm". QR **chỉ khi còn phải trả**. `InvoiceCard` có phần quyết toán; nút "Đã quyết toán" (dùng chung `MarkPaidButton`).
+- Người đã trả phòng vẫn đăng nhập, xem lại (chỉ đọc) hóa đơn + quyết toán của lượt thuê mình, có banner "Bạn đã trả phòng". Chỉ số cũ kỳ đầu của người mới đọc bằng service role (`getPreviousNewIndexes`) vì kỳ trước thuộc người cũ.
+- Chốt tháng, dashboard ("cần tạo hóa đơn"), cron bỏ qua phòng trống / chưa tới kỳ đầu; tạo hóa đơn gán `tenancy_id`, không đè hóa đơn quyết toán.
+
+**Vì sao:** chủ dự án cần quy trình trả phòng có quyết toán cọc + bàn giao, và hóa đơn kỳ trước không được lộ cho người thuê mới.
+**File liên quan:** `supabase/migrations/0011_tenancies.sql`, `lib/billing/settlement.ts`, `lib/tenancies.ts`, `lib/people.ts`, `app/(admin)/rooms/[roomId]/{tenancy-actions.ts,start-tenancy-dialog.tsx,settle-tenancy-dialog.tsx,deposit-editor.tsx,page.tsx,actions.ts,invite-manager.tsx}`, `app/(admin)/rooms/actions.ts`, `app/register/actions.ts`, `app/(tenant)/{invoices,meter-input}/*`, `components/{invoice-card,tenant-shell}.tsx`, `components/ui/dialog.tsx`, `app/(admin)/{closing,dashboard,room-invoices}/*`, `app/api/cron/auto-invoice/route.ts`, `types/database.ts`, `docs/{SCHEMA,RLS,BILLING,SERVER_ACTIONS}.md`.
+
+---
+
 ## 2026-12-01 — Ngân hàng: chọn theo tên + QR xem trước (issue #14)
 
 - `lib/banks.ts` (+ test): danh sách tĩnh 33 ngân hàng phổ biến (BIN, mã viết tắt, tên ngắn, tên đầy đủ), `findBank` (theo BIN hoặc mã viết tắt — `bank_code` cũ có thể là "VCB"), `bankLabel`, `searchBanks` (không dấu). **BIN điền theo chuẩn NAPAS/VietQR nhưng chưa đối chiếu tự động được** (môi trường dev chặn `api.vietqr.io`) — nên kiểm tra lại bằng QR xem trước.

@@ -9,6 +9,7 @@ import { calculateInvoice } from "@/lib/billing/generate-invoice";
 import { buildInvoiceInput, selectEligibleExtraFees, toExtraFeeItems } from "@/lib/billing/build-invoice-input";
 import { buildTransferContent, buildVietQrUrl } from "@/lib/vietqr";
 import { createNotification } from "@/lib/notifications";
+import { getActiveTenancy, getTenancyForMonth } from "@/lib/tenancies";
 import { formatMonthLabel } from "@/lib/utils";
 import type { Json, MeterType } from "@/types/database";
 
@@ -22,6 +23,11 @@ async function getOrigin() {
 export async function createRoomInvite(roomId: string) {
   const { user } = await requireAdmin();
   const supabase = await createClient();
+
+  // Link mời chỉ có nghĩa khi phòng đang có lượt thuê (người đăng ký = thành viên lượt thuê đó).
+  if (!(await getActiveTenancy(supabase, roomId))) {
+    throw new Error("Phòng đang trống — bấm “Nhận phòng” trước khi tạo link đăng ký.");
+  }
 
   const token = generateInviteToken();
   const expiresAt = new Date(Date.now() + INVITE_EXPIRY_DAYS * 24 * 60 * 60 * 1000).toISOString();
@@ -131,9 +137,21 @@ export async function generateInvoiceForRoom(roomId: string, month: string): Pro
   const { data: config } = await supabase.from("billing_config").select("*").eq("room_id", roomId).single();
   if (!room || !config) return { success: false, error: "Thiếu thông tin phòng hoặc cấu hình tính tiền." };
 
-  const { data: existing } = await supabase.from("invoices").select("id, status").eq("room_id", roomId).eq("month", month).maybeSingle();
+  const { data: existing } = await supabase.from("invoices").select("id, status, kind").eq("room_id", roomId).eq("month", month).maybeSingle();
   if (existing?.status === "paid") {
     return { success: false, error: "Hóa đơn tháng này đã thanh toán — không thể tạo lại." };
+  }
+  if (existing?.kind === "settlement") {
+    return { success: false, error: "Kỳ này là hóa đơn quyết toán trả phòng — không tạo hóa đơn thường đè lên." };
+  }
+
+  // Hóa đơn thuộc lượt thuê chứa kỳ này (tenant chỉ xem được kỳ trong lượt thuê của mình).
+  const tenancy = await getTenancyForMonth(supabase, roomId, month);
+  if (!tenancy) {
+    return {
+      success: false,
+      error: `Kỳ ${formatMonthLabel(month)} không thuộc lượt thuê nào — phòng trống hoặc trước ngày nhận phòng.`,
+    };
   }
 
   const [{ data: meterReadings }, { data: waterReading }, { data: allApprovedFees }, { data: roomInvoices }] =
@@ -183,6 +201,8 @@ export async function generateInvoiceForRoom(roomId: string, month: string): Pro
         breakdown: breakdown as unknown as Json,
         total_amount: breakdown.totalAmount,
         qr_url: qrUrl,
+        tenancy_id: tenancy.id,
+        kind: "monthly",
       },
       { onConflict: "room_id,month" }
     )

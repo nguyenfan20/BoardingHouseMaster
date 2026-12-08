@@ -80,9 +80,11 @@ export default async function TenantInvoicesPage() {
   // ── Build trend data from invoices ─────────────────────────────────────────
 
   // Find current and previous month invoices (by billing month)
-  const currentInvoice = invoices?.find((inv) => inv.month <= month);
+  // So sánh tháng này/tháng trước chỉ trên hóa đơn thường — hóa đơn quyết toán đã trừ cọc nên không so được.
+  const monthlyInvoices = invoices?.filter((inv) => inv.kind !== "settlement");
+  const currentInvoice = monthlyInvoices?.find((inv) => inv.month <= month);
   const prevInvoice = currentInvoice
-    ? invoices?.find((inv) => inv.month < currentInvoice.month)
+    ? monthlyInvoices?.find((inv) => inv.month < currentInvoice.month)
     : null;
 
   const currentBreakdown = currentInvoice
@@ -166,15 +168,40 @@ export default async function TenantInvoicesPage() {
 
   // ── Unpaid invoices ────────────────────────────────────────────────────────
   // Cũ nhất trước: trả nợ cũ trước, và hóa đơn quá hạn nổi lên đầu.
-  const unpaidInvoices = (invoices?.filter((inv) => inv.status === "unpaid") ?? []).sort((a, b) =>
+  // Quyết toán trả phòng mà được hoàn cọc có total_amount = 0 → không phải khoản cần trả.
+  const unpaidInvoices = (invoices?.filter((inv) => inv.status === "unpaid" && inv.total_amount > 0) ?? []).sort((a, b) =>
     a.month.localeCompare(b.month)
   );
+  const settlementInvoice = invoices?.find((inv) => inv.kind === "settlement") ?? null;
+  const settlementInfo = settlementInvoice
+    ? (settlementInvoice.breakdown as unknown as { settlement?: { refundAmount: number; owedAmount: number } }).settlement
+    : undefined;
   const unpaidTotal = unpaidInvoices.reduce((sum, inv) => sum + inv.total_amount, 0);
   const billingDay = config?.billing_day ?? 1;
   const paidInvoices = invoices?.filter((inv) => inv.status === "paid") ?? [];
 
   return (
     <div className="space-y-6">
+      {/* Đã trả phòng: quyết toán cọc lên đầu (docs/BILLING.md § 9) */}
+      {/* Còn nợ thì đã nằm trong khối "Cần thanh toán" — thẻ riêng chỉ cho trường hợp được hoàn cọc. */}
+      {settlementInvoice && settlementInfo && settlementInfo.owedAmount === 0 && (
+        <Link
+          href={`/invoices/${settlementInvoice.id}`}
+          className={cn(
+            "block rounded-xl border border-neutral-200 bg-white p-4 transition-colors duration-150 ease-out hover:border-brand-300",
+            FOCUS_RING
+          )}
+        >
+          <p className="text-sm text-neutral-600">Quyết toán trả phòng · kỳ {formatMonthLabel(settlementInvoice.month)}</p>
+          <p className="mt-1 text-lg font-semibold text-neutral-900">
+            {settlementInfo.owedAmount > 0
+              ? `Còn phải trả thêm ${settlementInfo.owedAmount.toLocaleString("vi-VN")} đ`
+              : `Được hoàn lại ${settlementInfo.refundAmount.toLocaleString("vi-VN")} đ tiền cọc`}
+          </p>
+          <p className="mt-1 text-sm font-medium text-brand-700">Xem chi tiết →</p>
+        </Link>
+      )}
+
       <h1 className="sr-only">Trang chủ</h1>
 
       {/* ── Cần thanh toán: hero clay (skill ui-design §2), thông tin quan trọng nhất của tenant (issue #9) ── */}
@@ -219,7 +246,10 @@ export default async function TenantInvoicesPage() {
               </p>
               <ul className="mt-4 space-y-2">
                 {unpaidInvoices.map((inv) => {
-                  const due = dueLabelFor(inv, billingDay);
+                  const due =
+                    inv.kind === "settlement"
+                      ? { text: "Quyết toán trả phòng — trả phần còn thiếu sau khi trừ cọc", overdue: false }
+                      : dueLabelFor(inv, billingDay);
                   return (
                     <li key={inv.id} className="flex flex-col gap-3 rounded-xl bg-white/70 p-4 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0">

@@ -13,7 +13,16 @@ import { createRoomInvite, revokeRoomInvite } from "./actions";
 
 type RoomInvite = Database["public"]["Tables"]["room_invites"]["Row"];
 
-export function InviteManager({ roomId, initialInvites }: { roomId: string; initialInvites: RoomInvite[] }) {
+export function InviteManager({
+  roomId,
+  initialInvites,
+  canInvite = true,
+}: {
+  roomId: string;
+  initialInvites: RoomInvite[];
+  /** false khi phòng chưa "Nhận phòng" — người đăng ký phải thuộc một lượt thuê. */
+  canInvite?: boolean;
+}) {
   const [invites, setInvites] = useState(initialInvites);
   const [newLink, setNewLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -25,7 +34,13 @@ export function InviteManager({ roomId, initialInvites }: { roomId: string; init
   function handleCreate() {
     setNewLink(null);
     startTransition(async () => {
-      const { url } = await createRoomInvite(roomId);
+      let url: string;
+      try {
+        ({ url } = await createRoomInvite(roomId));
+      } catch {
+        toast({ message: "Không tạo được link — phòng phải đang có lượt thuê (Nhận phòng trước).", tone: "error" });
+        return;
+      }
       setNewLink(url);
       setCopied(false);
       setInvites((prev) => [
@@ -70,9 +85,12 @@ export function InviteManager({ roomId, initialInvites }: { roomId: string; init
 
   return (
     <div className="space-y-4">
-      <Button type="button" onClick={handleCreate} isLoading={isPending}>
+      <Button type="button" onClick={handleCreate} isLoading={isPending} disabled={!canInvite}>
         Tạo link đăng ký
       </Button>
+      {!canInvite && (
+        <p className="text-sm text-neutral-600">Phòng đang trống — bấm “Nhận phòng” trước, rồi tạo link cho người thuê đăng ký.</p>
+      )}
 
       {newLink && (
         <div className="flex flex-col gap-2 rounded-xl bg-brand-50 p-3 sm:flex-row sm:items-center sm:justify-between">

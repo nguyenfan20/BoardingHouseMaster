@@ -125,7 +125,7 @@ export function MeterInputForm({
   isCurrentMonthComplete: boolean;
   /** "invoiced": kỳ đã có hóa đơn; "admin": quản lý đã nhập — đều không cho tenant sửa. */
   lockReason: "invoiced" | "admin" | null;
-  previousIndexes: Record<FieldKey, number | undefined>;
+  previousIndexes: Partial<Record<FieldKey, number>>;
   meterHistory: MeterReading[];
   waterHistory: WaterReading[];
 }) {

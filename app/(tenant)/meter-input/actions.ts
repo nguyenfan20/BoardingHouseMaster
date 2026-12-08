@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { billingMonthFor } from "@/lib/billing/billing-cycle";
-import { previousNewIndex, validateMeterReading } from "@/lib/billing/meter-reading";
+import { validateMeterReading } from "@/lib/billing/meter-reading";
+import { getPreviousNewIndexes } from "@/lib/people";
+import { getActiveTenancy } from "@/lib/tenancies";
 import { formatMonthLabel } from "@/lib/utils";
 import type { MeterType } from "@/types";
 
@@ -54,14 +56,26 @@ export async function submitTenantReadings(input: TenantReadingsInput): Promise<
   const month = billingMonthFor(config.billing_day);
   const monthLabel = formatMonthLabel(month);
 
-  const [{ data: invoice }, { data: meterRows }, { data: waterRows }] = await Promise.all([
+  // Kỳ trước kỳ đầu lượt thuê là của người thuê trước (docs/SCHEMA.md Quyết định #14).
+  const tenancy = await getActiveTenancy(supabase, roomId);
+  if (!tenancy || month < tenancy.start_month) {
+    return {
+      success: false,
+      error: tenancy
+        ? `Kỳ đầu tiên của bạn là ${formatMonthLabel(tenancy.start_month)} — chưa tới kỳ nhập chỉ số.`
+        : "Phòng chưa có lượt thuê. Vui lòng liên hệ quản lý.",
+    };
+  }
+
+  const [{ data: invoice }, { data: meterRows }, previous] = await Promise.all([
     supabase.from("invoices").select("id").eq("room_id", roomId).eq("month", month).maybeSingle(),
     supabase
       .from("meter_readings")
       .select("month, meter_type, new_index, recorded_by")
       .eq("room_id", roomId)
-      .lte("month", month),
-    supabase.from("water_readings").select("month, new_index").eq("room_id", roomId).lte("month", month),
+      .eq("month", month),
+    // Chỉ số mới kỳ trước có thể thuộc người thuê trước → đọc bằng service role, chỉ lấy con số.
+    getPreviousNewIndexes(roomId, month),
   ]);
 
   if (invoice) {
@@ -84,11 +98,7 @@ export async function submitTenantReadings(input: TenantReadingsInput): Promise<
   for (const type of meterTypes) {
     const reading = input[type];
     if (!reading) return { success: false, error: `Thiếu chỉ số ${METER_LABEL[type].toLowerCase()}.` };
-    const prev = previousNewIndex(
-      (meterRows ?? []).filter((r) => r.meter_type === type),
-      month
-    );
-    const oldIndex = prev ?? reading.oldIndex;
+    const oldIndex = previous[type] ?? reading.oldIndex;
     const err = validateMeterReading(oldIndex, reading.newIndex);
     if (err) return { success: false, error: `${METER_LABEL[type]}: ${err}` };
     meterRowsToSave.push({ meter_type: type, old_index: oldIndex, new_index: reading.newIndex });
@@ -97,7 +107,7 @@ export async function submitTenantReadings(input: TenantReadingsInput): Promise<
   let waterToSave: { old_index: number; new_index: number } | null = null;
   if (config.water_calc_type === "per_m3") {
     if (!input.water) return { success: false, error: "Thiếu chỉ số nước." };
-    const oldIndex = previousNewIndex(waterRows ?? [], month) ?? input.water.oldIndex;
+    const oldIndex = previous.water ?? input.water.oldIndex;
     const err = validateMeterReading(oldIndex, input.water.newIndex);
     if (err) return { success: false, error: `Nước: ${err}` };
     waterToSave = { old_index: oldIndex, new_index: input.water.newIndex };

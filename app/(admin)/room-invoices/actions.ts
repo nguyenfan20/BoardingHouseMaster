@@ -79,7 +79,7 @@ export async function markInvoicePaid(invoiceId: string): Promise<PaidActionResu
     .update({ status: "paid", paid_at: new Date().toISOString() })
     .eq("id", invoiceId)
     .eq("status", "unpaid")
-    .select("id, room_id, month, total_amount")
+    .select("id, room_id, month, total_amount, kind")
     .maybeSingle();
   if (error) return { success: false, error: "Không thể cập nhật hóa đơn. Vui lòng thử lại." };
   if (!invoice) return { success: false, error: "Hóa đơn không tồn tại hoặc đã được ghi nhận thanh toán." };
@@ -90,8 +90,14 @@ export async function markInvoicePaid(invoiceId: string): Promise<PaidActionResu
       await createNotification({
         userId: t.id,
         type: "invoice_paid",
-        title: `Hóa đơn tháng ${formatMonthLabel(invoice.month)} đã thanh toán`,
-        body: `Hóa đơn số tiền ${invoice.total_amount.toLocaleString("vi-VN")} đ đã được xác nhận thanh toán.`,
+        title:
+          invoice.kind === "settlement"
+            ? "Đã hoàn tất quyết toán trả phòng"
+            : `Hóa đơn tháng ${formatMonthLabel(invoice.month)} đã thanh toán`,
+        body:
+          invoice.kind === "settlement"
+            ? "Quản lý đã xác nhận hoàn tất quyết toán tiền cọc."
+            : `Hóa đơn số tiền ${invoice.total_amount.toLocaleString("vi-VN")} đ đã được xác nhận thanh toán.`,
         relatedTable: "invoices",
         relatedId: invoice.id,
       });

@@ -28,6 +28,9 @@ async function canInputMeter(): Promise<boolean> {
 
 export async function TenantShell({ children }: { children: React.ReactNode }) {
   const showMeterInput = await canInputMeter();
+  // Đã trả phòng (room_id = null) nhưng còn thuộc lượt thuê cũ → chỉ xem lại (docs/SCHEMA.md #14).
+  const profile = await getCurrentProfile().catch(() => null);
+  const movedOut = profile !== null && !profile.profile.room_id;
 
   return (
     <div className="min-h-screen bg-neutral-50 pb-20 md:pb-8 print:bg-white print:pb-0">
@@ -55,7 +58,14 @@ export async function TenantShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6 print:max-w-none print:p-0">{children}</main>
+      <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6 print:max-w-none print:p-0">
+        {movedOut && (
+          <p role="status" className="mb-4 rounded-xl bg-neutral-100 px-4 py-3 text-sm text-neutral-700 print:hidden">
+            Bạn đã trả phòng. Tài khoản chỉ còn dùng để xem lại hóa đơn và quyết toán của thời gian bạn ở.
+          </p>
+        )}
+        {children}
+      </main>
 
       <TenantNav showMeterInput={showMeterInput} />
     </div>

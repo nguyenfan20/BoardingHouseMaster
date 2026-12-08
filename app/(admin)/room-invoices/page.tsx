@@ -34,7 +34,7 @@ export default async function AdminInvoicesPage({
   // Không giới hạn số dòng: dòng tổng Đã thu / Còn nợ phải tính trên toàn bộ bộ lọc.
   let invoiceQuery = supabase
     .from("invoices")
-    .select("id, room_id, month, total_amount, status, paid_at")
+    .select("id, room_id, month, total_amount, status, paid_at, kind")
     .order("month", { ascending: false });
   if (filters.month) invoiceQuery = invoiceQuery.eq("month", filters.month);
   if (filters.status) invoiceQuery = invoiceQuery.eq("status", filters.status);
@@ -102,7 +102,10 @@ export default async function AdminInvoicesPage({
           rowHref={(inv) => `/room-invoices/${inv.id}`}
           columns={[
             { header: "Phòng", cell: (inv) => inv.roomName },
-            { header: "Kỳ", cell: (inv) => formatMonthLabel(inv.month) },
+            {
+              header: "Kỳ",
+              cell: (inv) => (inv.kind === "settlement" ? `${formatMonthLabel(inv.month)} · Quyết toán` : formatMonthLabel(inv.month)),
+            },
             { header: "Tổng tiền", align: "right", cell: (inv) => `${inv.total_amount.toLocaleString("vi-VN")} đ` },
             {
               header: "Đã xem",
@@ -122,7 +125,13 @@ export default async function AdminInvoicesPage({
             inv.status === "unpaid" ? (
               <>
                 {inv.total > 0 && inv.seen < inv.total && <SendInvoiceButton invoiceId={inv.id} />}
-                <MarkPaidButton invoiceId={inv.id} roomName={inv.roomName} month={inv.month} totalAmount={inv.total_amount} />
+                <MarkPaidButton
+                  invoiceId={inv.id}
+                  roomName={inv.roomName}
+                  month={inv.month}
+                  totalAmount={inv.total_amount}
+                  isSettlement={inv.kind === "settlement"}
+                />
               </>
             ) : null
           }
