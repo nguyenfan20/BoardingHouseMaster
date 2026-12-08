@@ -19,13 +19,23 @@ export default async function AdminInvoiceDetailPage({ params }: { params: Promi
     <div className="max-w-2xl space-y-4">
       <PageHeader
         back={{ href: "/room-invoices", label: "Danh sách hóa đơn" }}
-        title={`Hóa đơn ${room?.name ?? ""} · Tháng ${formatMonthLabel(invoice.month)}`}
+        title={
+          invoice.kind === "settlement"
+            ? `Quyết toán trả phòng · ${room?.name ?? ""}`
+            : `Hóa đơn ${room?.name ?? ""} · Tháng ${formatMonthLabel(invoice.month)}`
+        }
         description={
-          invoice.status === "paid"
-            ? invoice.paid_at
-              ? `Đã thu ngày ${formatVnDate(invoice.paid_at)}`
-              : "Đã thu (trước khi có ghi nhận ngày thu)"
-            : "Chưa thanh toán"
+          invoice.kind === "settlement"
+            ? invoice.status === "paid"
+              ? `Đã quyết toán${invoice.paid_at ? ` ngày ${formatVnDate(invoice.paid_at)}` : ""}`
+              : invoice.total_amount > 0
+                ? "Chờ quyết toán — người thuê còn phải trả thêm"
+                : "Chờ quyết toán — cần hoàn cọc cho người thuê"
+            : invoice.status === "paid"
+              ? invoice.paid_at
+                ? `Đã thu ngày ${formatVnDate(invoice.paid_at)}`
+                : "Đã thu (trước khi có ghi nhận ngày thu)"
+              : "Chưa thanh toán"
         }
         action={
           invoice.status === "unpaid" && (
@@ -35,6 +45,7 @@ export default async function AdminInvoiceDetailPage({ params }: { params: Promi
               month={invoice.month}
               totalAmount={invoice.total_amount}
               variant="primary"
+              isSettlement={invoice.kind === "settlement"}
             />
           )
         }

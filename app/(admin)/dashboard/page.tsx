@@ -37,6 +37,7 @@ export default async function AdminDashboardPage() {
     { data: recentInvoices },
     { data: pendingFees, count: pendingFeeCount },
     { data: parkingRequests },
+    { data: activeTenancies },
   ] = await Promise.all([
     getCurrentProfile(),
     supabase.from("rooms").select("id, name").eq("is_active", true).order("created_at", { ascending: true }),
@@ -63,7 +64,9 @@ export default async function AdminDashboardPage() {
       .gte("scheduled_at", nowIso)
       .order("scheduled_at", { ascending: true })
       .limit(10),
+    supabase.from("tenancies").select("room_id, start_month").is("end_month", null),
   ]);
+  const tenancyStartByRoomId = new Map((activeTenancies ?? []).map((t) => [t.room_id, t.start_month]));
 
   const roomNameById = new Map((rooms ?? []).map((r) => [r.id, r.name]));
   const billingDayByRoomId = new Map((configs ?? []).map((c) => [c.room_id, c.billing_day]));
@@ -81,7 +84,11 @@ export default async function AdminDashboardPage() {
       const billingDay = billingDayByRoomId.get(room.id) ?? 1;
       return { ...room, billingDay, month: billingMonthFor(billingDay) };
     })
-    .filter((room) => !invoiceMonths.has(`${room.id}:${room.month}`));
+    // Chỉ phòng đang có lượt thuê và đã tới kỳ đầu của lượt thuê (phòng trống không cần hóa đơn).
+    .filter((room) => {
+      const start = tenancyStartByRoomId.get(room.id);
+      return start !== undefined && room.month >= start && !invoiceMonths.has(`${room.id}:${room.month}`);
+    });
   // Hóa đơn còn nợ khi phòng đã sang kỳ chốt mới (docs/BILLING.md § 7d).
   const overdueInvoices = unpaidInvoices
     .filter((inv) => isInvoiceOverdue(inv, billingDayByRoomId.get(inv.room_id) ?? 1))

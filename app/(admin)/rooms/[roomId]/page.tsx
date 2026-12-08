@@ -2,7 +2,16 @@ import { notFound } from "next/navigation";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import { cn, formatDateTimeLabel, formatMonthLabel } from "@/lib/utils";
-import { billingMonthFor } from "@/lib/billing/billing-cycle";
+import { billingMonthFor, vietnamToday } from "@/lib/billing/billing-cycle";
+import { StartTenancyDialog } from "./start-tenancy-dialog";
+import { SettleTenancyDialog } from "./settle-tenancy-dialog";
+import { DepositEditor } from "./deposit-editor";
+
+/** "2026-12-20" → "20/12/2026". */
+function formatIsoDateVn(iso: string) {
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+}
 import { StatusBadge } from "@/components/ui/badge";
 import { FOCUS_RING } from "@/components/ui/styles";
 import { BillingConfigForm } from "../../billing-config/[roomId]/billing-config-form";
@@ -54,6 +63,8 @@ export default async function RoomDetailPage({
     { data: accounts },
     { data: meterReadings },
     { data: waterReadings },
+    { data: tenancies },
+    { data: approvedFees },
   ] = await Promise.all([
     supabase.from("rooms").select("*").eq("id", roomId).single(),
     supabase
@@ -89,6 +100,13 @@ export default async function RoomDetailPage({
       .eq("room_id", roomId)
       .order("month", { ascending: false })
       .limit(12),
+    // Lượt thuê của phòng, mới nhất trước (docs/SCHEMA.md Quyết định #14).
+    supabase.from("tenancies").select("*").eq("room_id", roomId).order("start_month", { ascending: false }),
+    supabase
+      .from("extra_fees")
+      .select("id, fee_name, amount, note, status, month, invoice_id")
+      .eq("room_id", roomId)
+      .eq("status", "approved"),
   ]);
 
   if (!room) notFound();
@@ -114,6 +132,29 @@ export default async function RoomDetailPage({
   const billingDay = config?.billing_day ?? 1;
   const currentMonth = billingMonthFor(billingDay);
   const currentInvoice = (invoices ?? []).find((inv) => inv.month === currentMonth);
+  const activeTenancy = (tenancies ?? []).find((t) => !t.end_month) ?? null;
+  const pastTenancies = (tenancies ?? []).filter((t) => !!t.end_month);
+  const lastEndMonth = pastTenancies[0]?.end_month ?? null;
+  const todayVn = (() => {
+    const d = vietnamToday();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  })();
+  const meterKeys = config
+    ? ([
+        ...(config.has_dual_meter ? (["indoor", "outdoor"] as const) : (["single"] as const)),
+        ...(config.water_calc_type === "per_m3" ? (["water"] as const) : []),
+      ] as ("single" | "indoor" | "outdoor" | "water")[])
+    : [];
+  const settleReadings = [
+    ...(meterReadings ?? []).map((r) => ({
+      key: r.meter_type as "single" | "indoor" | "outdoor",
+      month: r.month,
+      old_index: r.old_index,
+      new_index: r.new_index,
+    })),
+    ...(waterReadings ?? []).map((r) => ({ key: "water" as const, month: r.month, old_index: r.old_index, new_index: r.new_index })),
+  ];
+  const settlementInvoiceById = new Map((invoices ?? []).map((inv) => [inv.id, inv]));
 
   return (
     <div className="space-y-6">
@@ -123,6 +164,7 @@ export default async function RoomDetailPage({
         description={
           <span className="inline-flex flex-wrap items-center gap-2">
             <StatusBadge status={room.is_active ? "active" : "expired"}>{room.is_active ? "Đang hoạt động" : "Ngưng"}</StatusBadge>
+            <StatusBadge status={activeTenancy ? "active" : "used"}>{activeTenancy ? "Đang cho thuê" : "Phòng trống"}</StatusBadge>
             <span>
               {accounts?.length ?? 0} người thuê · {room.base_price.toLocaleString("vi-VN")} đ/tháng · chốt ngày {billingDay}
             </span>
@@ -130,7 +172,18 @@ export default async function RoomDetailPage({
         }
         action={
           room.is_active &&
-          (currentInvoice ? (
+          (!activeTenancy ? (
+            config && (
+              <StartTenancyDialog
+                roomId={roomId}
+                roomName={room.name}
+                basePrice={room.base_price}
+                billingDay={billingDay}
+                lastEndMonth={lastEndMonth}
+                today={todayVn}
+              />
+            )
+          ) : currentMonth < activeTenancy.start_month ? null : currentInvoice ? (
             currentInvoice.status === "unpaid" && (
               <MarkPaidButton
                 invoiceId={currentInvoice.id}
@@ -138,6 +191,7 @@ export default async function RoomDetailPage({
                 month={currentInvoice.month}
                 totalAmount={currentInvoice.total_amount}
                 variant="primary"
+                isSettlement={currentInvoice.kind === "settlement"}
               />
             )
           ) : (
@@ -239,11 +293,90 @@ export default async function RoomDetailPage({
 
       {tab === "nguoi-thue" && (
         <>
+          {/* Lượt thuê hiện tại: ngày vào, kỳ đầu, cọc, Trả phòng */}
+          <Card as="section">
+            {activeTenancy ? (
+              <>
+                <CardHeader
+                  title="Lượt thuê hiện tại"
+                  action={
+                    config && (
+                      <SettleTenancyDialog
+                        tenancyId={activeTenancy.id}
+                        roomName={room.name}
+                        billingDay={billingDay}
+                        today={todayVn}
+                        moveInDate={activeTenancy.move_in_date}
+                        startMonth={activeTenancy.start_month}
+                        room={{ base_price: room.base_price, num_occupants: room.num_occupants }}
+                        config={config}
+                        meters={meterKeys}
+                        readings={settleReadings}
+                        approvedFees={approvedFees ?? []}
+                        roomInvoices={(invoices ?? []).map((i) => ({ id: i.id, month: i.month, status: i.status }))}
+                        tenancyUnpaid={(invoices ?? [])
+                          .filter((i) => i.tenancy_id === activeTenancy.id && i.status === "unpaid")
+                          .map((i) => ({ id: i.id, month: i.month, amount: i.total_amount }))}
+                        depositAmount={activeTenancy.deposit_amount}
+                        depositMonths={activeTenancy.deposit_months}
+                      />
+                    )
+                  }
+                />
+                <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+                  <div>
+                    <dt className="text-neutral-600">Vào ở</dt>
+                    <dd className="font-medium text-neutral-900">{formatIsoDateVn(activeTenancy.move_in_date)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-neutral-600">Kỳ hóa đơn đầu</dt>
+                    <dd className="font-medium text-neutral-900">{formatMonthLabel(activeTenancy.start_month)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-neutral-600">Tiền cọc</dt>
+                    <dd className="font-medium text-neutral-900">
+                      {activeTenancy.deposit_amount === null
+                        ? "Chưa nhập"
+                        : `${activeTenancy.deposit_amount.toLocaleString("vi-VN")} đ (${activeTenancy.deposit_months} tháng)`}
+                    </dd>
+                  </div>
+                </dl>
+                <div className="mt-4 space-y-2">
+                  <p className="text-sm text-neutral-600">
+                    {activeTenancy.deposit_amount === null
+                      ? "Lượt thuê tạo từ dữ liệu cũ nên chưa có tiền cọc — chọn số tháng cọc (theo giá phòng hiện tại):"
+                      : "Đổi số tháng cọc:"}
+                  </p>
+                  <DepositEditor tenancyId={activeTenancy.id} basePrice={room.base_price} depositMonths={activeTenancy.deposit_months} />
+                </div>
+              </>
+            ) : (
+              <CardHeader
+                className="mb-0"
+                title="Phòng đang trống"
+                description="Bấm “Nhận phòng” khi có người thuê mới (ngày vào, cọc 1 hoặc 2 tháng), rồi tạo link để họ đăng ký tài khoản."
+                action={
+                  room.is_active &&
+                  config && (
+                    <StartTenancyDialog
+                      roomId={roomId}
+                      roomName={room.name}
+                      basePrice={room.base_price}
+                      billingDay={billingDay}
+                      lastEndMonth={lastEndMonth}
+                      today={todayVn}
+                    />
+                  )
+                }
+              />
+            )}
+          </Card>
+
           <section className="space-y-3">
             <div>
               <h2 className="text-base font-semibold text-neutral-900">Tài khoản đã đăng ký</h2>
               <p className="mt-1 text-sm text-neutral-600">
-                Tài khoản tenant đang gắn với phòng này (đăng ký qua link mời). Người đã trả phòng thì bấm “Gỡ khỏi phòng”.
+                Tài khoản tenant đang ở phòng này (đăng ký qua link mời). Một người rời đi mà phòng vẫn còn người ở thì “Gỡ khỏi phòng”; cả phòng trả thì dùng “Trả phòng” ở trên để quyết toán cọc.
               </p>
             </div>
 
@@ -274,8 +407,43 @@ export default async function RoomDetailPage({
               title="Link đăng ký tài khoản cho tenant"
               description="Tạo link để tenant tự đăng ký email/mật khẩu — mỗi link dùng được 1 lần và hết hạn sau 7 ngày."
             />
-            <InviteManager roomId={roomId} initialInvites={invites ?? []} />
+            <InviteManager roomId={roomId} initialInvites={invites ?? []} canInvite={activeTenancy !== null} />
           </Card>
+
+          {pastTenancies.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-base font-semibold text-neutral-900">Lượt thuê trước</h2>
+              <ul className="space-y-2">
+                {pastTenancies.map((t) => {
+                  const settlementInvoice = t.settlement_invoice_id ? settlementInvoiceById.get(t.settlement_invoice_id) : undefined;
+                  return (
+                    <li
+                      key={t.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm"
+                    >
+                      <div>
+                        <p className="font-medium text-neutral-900">
+                          {formatIsoDateVn(t.move_in_date)} → {t.move_out_date ? formatIsoDateVn(t.move_out_date) : "—"}
+                        </p>
+                        <p className="text-xs text-neutral-500">
+                          Kỳ {formatMonthLabel(t.start_month)} – {t.end_month ? formatMonthLabel(t.end_month) : "—"}
+                          {t.deposit_amount !== null && ` · cọc ${t.deposit_amount.toLocaleString("vi-VN")} đ`}
+                        </p>
+                      </div>
+                      {settlementInvoice && (
+                        <Link
+                          href={`/room-invoices/${settlementInvoice.id}`}
+                          className={cn("inline-flex min-h-10 items-center rounded-xl font-medium text-brand-700 hover:text-brand-600", FOCUS_RING)}
+                        >
+                          Xem quyết toán
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
         </>
       )}
 

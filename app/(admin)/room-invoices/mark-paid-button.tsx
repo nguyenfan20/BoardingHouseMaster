@@ -16,12 +16,15 @@ export function MarkPaidButton({
   month,
   totalAmount,
   variant = "secondary",
+  isSettlement = false,
 }: {
   invoiceId: string;
   roomName: string;
   month: string;
   totalAmount: number;
   variant?: "primary" | "secondary";
+  /** Hóa đơn quyết toán trả phòng: "Đã quyết toán" (đã thu phần còn nợ / đã hoàn cọc). */
+  isSettlement?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -57,19 +60,21 @@ export function MarkPaidButton({
   return (
     <>
       <Button type="button" variant={variant} compact onClick={() => setOpen(true)} disabled={isPending}>
-        Đã thu
+        {isSettlement ? "Đã quyết toán" : "Đã thu"}
       </Button>
       <ConfirmDialog
         open={open}
-        title="Xác nhận đã thu tiền?"
+        title={isSettlement ? "Xác nhận đã quyết toán?" : "Xác nhận đã thu tiền?"}
         description={
           <>
             {label} ·{" "}
-            <span className="font-semibold text-neutral-900">{totalAmount.toLocaleString("vi-VN")} đ</span>. Người thuê
-            sẽ nhận thông báo đã thanh toán.
+            <span className="font-semibold text-neutral-900">{totalAmount.toLocaleString("vi-VN")} đ</span>.{" "}
+            {isSettlement
+              ? "Xác nhận khi đã thu phần còn nợ hoặc đã hoàn tiền cọc cho người thuê."
+              : "Người thuê sẽ nhận thông báo đã thanh toán."}
           </>
         }
-        confirmLabel="Đã thu tiền"
+        confirmLabel={isSettlement ? "Đã quyết toán" : "Đã thu tiền"}
         isLoading={isPending}
         onConfirm={confirm}
         onCancel={() => setOpen(false)}

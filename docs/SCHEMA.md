@@ -249,3 +249,64 @@ Thông báo cho tenant/admin khi extra_fee được duyệt/từ chối, hóa đ
     "Đã thu", về `null` khi hoàn tác. Hóa đơn đã thu trước migration giữ `null` (không bịa ngày).
     Hoàn tác = đổi lại `unpaid` (không có trạng thái riêng), đồng thời xoá thông báo
     `invoice_paid` của hóa đơn đó để tenant không thấy báo nhầm.
+
+## Bảng: `tenancies` (mới — lượt thuê, Quyết định #14)
+
+Một lượt thuê = một khoảng thời gian một nhóm người thuê ở một phòng, từ lúc admin "Nhận phòng"
+tới khi "Trả phòng" (quyết toán cọc). Hóa đơn, chỉ số, phụ phí vẫn gắn theo phòng + kỳ; tenant chỉ
+xem được các kỳ nằm trong lượt thuê của mình (docs/RLS.md § tenancies).
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| id | uuid PK | |
+| room_id | uuid FK → rooms.id on delete cascade | |
+| move_in_date | date | ngày vào ở |
+| start_month | date | kỳ hóa đơn ĐẦU TIÊN của lượt thuê ("YYYY-MM-01") |
+| end_month | date null | kỳ hóa đơn CUỐI (= kỳ quyết toán); null = đang ở |
+| move_out_date | date null | ngày trả phòng |
+| deposit_months | int null | 1 hoặc 2 (cọc = giá phòng × số tháng); null = chưa nhập (lượt thuê tạo từ dữ liệu cũ) |
+| deposit_amount | numeric null | số tiền cọc (snapshot lúc nhận phòng, admin sửa được) |
+| handover_note | text null | ghi chú bàn giao lúc trả phòng |
+| settlement_invoice_id | uuid null FK → invoices.id on delete set null | hóa đơn quyết toán |
+| created_at | timestamptz | |
+| | | CHECK `end_month is null or end_month >= start_month` |
+| | | UNIQUE (room_id) WHERE end_month IS NULL — mỗi phòng tối đa 1 lượt thuê đang ở |
+
+## Bảng: `tenancy_members` (mới)
+
+Ai thuộc lượt thuê nào — giữ cả người đã đi để họ xem lại hóa đơn của lượt thuê mình.
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| tenancy_id | uuid FK → tenancies.id on delete cascade | |
+| user_id | uuid FK → users.id on delete cascade | |
+| until_month | date null | người rời phòng giữa lượt thuê ("Gỡ khỏi phòng"): chỉ xem tới kỳ này |
+| created_at | timestamptz | |
+| | | PK (tenancy_id, user_id) |
+
+## Thay đổi `invoices` (Quyết định #14)
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| **tenancy_id** | **uuid null FK → tenancies.id on delete set null** | lượt thuê của hóa đơn; null = hóa đơn trước khi có lượt thuê (chỉ admin xem) |
+| **kind** | **text default 'monthly'** | `'monthly' \| 'settlement'` (hóa đơn quyết toán khi trả phòng) |
+
+Với `kind = 'settlement'`: `total_amount` = số tenant **còn phải trả thêm** sau khi trừ cọc (0 nếu
+được hoàn tiền), `breakdown.settlement` chứa chi tiết (docs/BILLING.md § 9). `qr_url` chỉ có khi
+còn phải trả > 0.
+
+## Quyết định (2026-12-08 — lượt thuê, tiền cọc, trả phòng)
+
+14. **Lượt thuê thay cho "phòng" làm ranh giới quyền xem** — trước đây tenant xem mọi hóa đơn/phụ
+    phí/chỉ số của phòng (kể cả của người thuê trước). Giờ chỉ các kỳ `start_month..end_month` của
+    lượt thuê mình là thành viên (và `<= until_month` nếu rời giữa chừng). Người đã trả phòng vẫn
+    đăng nhập và xem lại (chỉ đọc) hóa đơn + quyết toán của lượt thuê mình.
+    - Quy trình: admin **Nhận phòng** (ngày vào, cọc 1/2 tháng, kỳ đầu) → tạo link mời (bắt buộc
+      phòng đang có lượt thuê) → tenant đăng ký = thành viên lượt thuê → **Trả phòng** (quyết toán)
+      → phòng trống → Nhận phòng cho người mới.
+    - Kỳ quyết toán **tính đủ tháng** tiền phòng. Lượt thuê mới phải bắt đầu SAU kỳ quyết toán của
+      lượt trước (không 2 lượt thuê cùng một kỳ, giữ UNIQUE (room_id, month) của invoices).
+    - Dữ liệu cũ (migration 0011): phòng đang có tenant → tạo 1 lượt thuê, `start_month` = kỳ chứa
+      ngày đăng ký tài khoản sớm nhất của phòng (theo `billing_day`, giờ VN), thành viên = tenant
+      hiện tại, cọc = null (admin nhập sau). Hóa đơn từ kỳ đó gán `tenancy_id`; hóa đơn trước đó để
+      null → chỉ admin xem.

@@ -1,6 +1,7 @@
 import { StatusBadge } from "@/components/ui/badge";
 import { formatMonthLabel } from "@/lib/utils";
 import type { InvoiceBreakdown } from "@/lib/billing/types";
+import type { SettlementBreakdown } from "@/lib/billing/settlement";
 
 function formatVnd(amount: number) {
   return `${amount.toLocaleString("vi-VN")} đ`;
@@ -35,19 +36,32 @@ export function InvoiceCard({
   /** true khi trang đã có PaymentPanel (QR lớn ở trên) — QR trong thẻ chỉ còn để bản in có mã. */
   qrOnlyWhenPrinting?: boolean;
 }) {
-  const breakdown = invoice.breakdown as InvoiceBreakdown;
+  const breakdown = invoice.breakdown as InvoiceBreakdown & { settlement?: SettlementBreakdown };
   const tax = electricityTaxLabel(breakdown);
+  // Hóa đơn quyết toán trả phòng (kind = 'settlement', docs/BILLING.md § 9).
+  const settlement = breakdown.settlement;
+  const statusLabel = settlement
+    ? invoice.status === "paid"
+      ? "Đã quyết toán"
+      : "Chờ quyết toán"
+    : invoice.status === "paid"
+      ? "Đã thanh toán"
+      : "Chưa thanh toán";
 
   return (
     // Toàn bộ khối này là nội dung được in khi bấm "Tải hóa đơn" — xem globals.css @media print.
     <div id="invoice-print-area" className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-6 print:border-0 print:p-0">
       <div className="flex items-start justify-between border-b border-neutral-200 pb-4">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-neutral-600">Hóa đơn tiền trọ</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-neutral-600">
+            {settlement ? "Hóa đơn quyết toán trả phòng" : "Hóa đơn tiền trọ"}
+          </p>
           <h2 className="mt-1 text-xl font-semibold text-neutral-900">{roomName ?? "—"}</h2>
-          <p className="mt-0.5 text-sm text-neutral-600">Tháng {formatMonthLabel(invoice.month)}</p>
+          <p className="mt-0.5 text-sm text-neutral-600">
+            {settlement ? `Kỳ cuối ${formatMonthLabel(invoice.month)} · trả phòng ngày ${formatIsoDate(settlement.moveOutDate)}` : `Tháng ${formatMonthLabel(invoice.month)}`}
+          </p>
         </div>
-        <StatusBadge status={invoice.status as "paid" | "unpaid"}>{invoice.status === "paid" ? "Đã thanh toán" : "Chưa thanh toán"}</StatusBadge>
+        <StatusBadge status={invoice.status as "paid" | "unpaid"}>{statusLabel}</StatusBadge>
       </div>
 
       <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_auto]">
@@ -66,10 +80,14 @@ export function InvoiceCard({
           {breakdown.extraFees.items.map((item, i) => (
             <Row key={`extra-${i}`} label={item.feeName} value={formatVnd(item.amount)} />
           ))}
-          <div className="!mt-4 flex justify-between border-t border-neutral-200 pt-3 text-base font-semibold text-neutral-900">
-            <span>Tổng cộng</span>
-            <span>{formatVnd(invoice.total_amount)}</span>
-          </div>
+          {settlement ? (
+            <SettlementRows settlement={settlement} />
+          ) : (
+            <div className="!mt-4 flex justify-between border-t border-neutral-200 pt-3 text-base font-semibold text-neutral-900">
+              <span>Tổng cộng</span>
+              <span>{formatVnd(invoice.total_amount)}</span>
+            </div>
+          )}
         </dl>
 
         {invoice.qr_url && invoice.status === "unpaid" && (
@@ -85,6 +103,57 @@ export function InvoiceCard({
         )}
       </div>
     </div>
+  );
+}
+
+/** "2026-12-20" → "20/12/2026". */
+function formatIsoDate(iso: string) {
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+/** Phần quyết toán: kỳ cuối + khoản bàn giao + nợ cũ − cọc → hoàn lại / còn phải trả. */
+function SettlementRows({ settlement: st }: { settlement: SettlementBreakdown }) {
+  return (
+    <>
+      <div className="!mt-4 flex justify-between border-t border-neutral-200 pt-3 font-medium text-neutral-900">
+        <span>Tổng kỳ cuối (tính đủ tháng)</span>
+        <span>{formatVnd(st.finalPeriodTotal)}</span>
+      </div>
+      {st.handoverItems.length > 0 && (
+        <>
+          <p className="!mt-4 text-xs font-medium uppercase tracking-wide text-neutral-600">Khoản bàn giao</p>
+          {st.handoverItems.map((item, i) => (
+            <Row key={`handover-${i}`} label={item.name} value={formatVnd(item.amount)} />
+          ))}
+        </>
+      )}
+      {st.unpaidInvoices.length > 0 && (
+        <>
+          <p className="!mt-4 text-xs font-medium uppercase tracking-wide text-neutral-600">Hóa đơn chưa thu, trừ vào cọc</p>
+          {st.unpaidInvoices.map((inv) => (
+            <Row key={inv.id} label={`Hóa đơn tháng ${formatMonthLabel(inv.month)}`} value={formatVnd(inv.amount)} />
+          ))}
+        </>
+      )}
+      <div className="!mt-4 flex justify-between border-t border-neutral-200 pt-3 font-medium text-neutral-900">
+        <span>Tổng phải trả</span>
+        <span>{formatVnd(st.totalCharges)}</span>
+      </div>
+      <Row
+        label={`Trừ tiền cọc${st.depositMonths ? ` (${st.depositMonths} tháng tiền phòng)` : ""}`}
+        value={`− ${formatVnd(st.depositAmount)}`}
+      />
+      <div
+        className={`!mt-4 flex justify-between rounded-xl px-3 py-2 text-base font-semibold ${
+          st.owedAmount > 0 ? "bg-warning-50 text-warning-700" : "bg-brand-50 text-brand-700"
+        }`}
+      >
+        <span>{st.owedAmount > 0 ? "Còn phải trả thêm" : "Hoàn lại tiền cọc"}</span>
+        <span>{formatVnd(st.owedAmount > 0 ? st.owedAmount : st.refundAmount)}</span>
+      </div>
+      {st.handoverNote && <p className="!mt-3 whitespace-pre-line text-sm text-neutral-600">Ghi chú bàn giao: {st.handoverNote}</p>}
+    </>
   );
 }
 

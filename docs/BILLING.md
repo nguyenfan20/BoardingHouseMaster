@@ -189,4 +189,36 @@ File `lib/billing/__tests__/`:
 - `generate-invoice.test.ts`: tổng hợp đầy đủ, có/không extra_fees pending bị loại, upsert khi đã có invoice unpaid, chặn khi invoice đã paid.
 - `billing-cycle.test.ts`: kẹp `billing_day`, kỳ trước/sau ngày chốt, lùi qua mốc năm, `vietnamToday` (00:00–07:00 giờ VN, qua năm), `isInvoiceOverdue`.
 - `meter-reading.test.ts`: chỉ số cũ lấy từ kỳ trước gần nhất, validate chỉ số, `isConsumptionSpike`.
+- `settlement.test.ts`: kỳ quyết toán / kỳ đầu lượt thuê, hoàn cọc, còn nợ, trừ hóa đơn chưa thu.
 - `build-invoice-input.test.ts`: chọn phụ phí (cùng kỳ / chuyển kỳ / đã thanh toán), thiếu chỉ số điện/nước, 1 và 2 đồng hồ, các kiểu tính nước.
+
+## 9. Quyết toán khi trả phòng (hóa đơn `kind = 'settlement'`)
+
+Pure function `lib/billing/settlement.ts`:
+
+```
+settlementMonthFor(billingDay, moveOutDate) = kỳ ngay SAU billingMonthFor(billingDay, moveOutDate)
+  // kỳ M lập vào ngày chốt của tháng M, tính phần đã dùng tới ngày chốt đó;
+  // phần từ ngày chốt gần nhất tới ngày trả phòng thuộc kỳ kế tiếp.
+firstMonthForMoveIn(billingDay, moveInDate, previousEndMonth?) =
+  max(kỳ sau billingMonthFor(billingDay, moveInDate), kỳ sau previousEndMonth)
+
+calculateSettlement({ finalPeriod: InvoiceBreakdown, handoverItems, unpaidInvoices, depositAmount }):
+  handoverTotal  = sum(handoverItems.amount)          // tiền vệ sinh, sửa chữa, mất chìa khoá...
+  unpaidTotal    = sum(unpaidInvoices.amount)         // hóa đơn cũ chưa thu, nếu admin chọn trừ vào cọc
+  totalCharges   = finalPeriod.totalAmount + handoverTotal + unpaidTotal
+  balance        = depositAmount - totalCharges
+  refundAmount   = max(balance, 0)                    // hoàn lại cho tenant
+  owedAmount     = max(-balance, 0)                   // tenant còn phải trả → invoices.total_amount, có QR
+```
+
+- `finalPeriod` tính bằng đúng `buildInvoiceInput` + `calculateInvoice` (mục 7) với chỉ số cuối
+  nhập lúc trả phòng: **tiền phòng tính đủ tháng**, điện/nước theo chỉ số cuối, chi phí cố định,
+  phụ phí đã duyệt chưa vào hóa đơn nào.
+- Hóa đơn cũ chưa thu được trừ vào cọc → đánh dấu `paid` (`paid_at` = lúc quyết toán) và ghi id vào
+  `breakdown.settlement.unpaidInvoices`.
+- `breakdown` = breakdown kỳ cuối + `settlement: { depositAmount, depositMonths, moveOutDate,
+  handoverItems, handoverTotal, unpaidInvoices, unpaidTotal, finalPeriodTotal, totalCharges,
+  refundAmount, owedAmount, handoverNote }`.
+- Doanh thu trên dashboard cộng `total_amount` → kỳ quyết toán chỉ tính phần còn phải trả thêm
+  (phần trừ vào cọc không cộng lại), chấp nhận được vì cọc là tiền đã thu từ trước.

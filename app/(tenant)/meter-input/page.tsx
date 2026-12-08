@@ -2,7 +2,8 @@ import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatMonthLabel } from "@/lib/utils";
 import { billingMonthFor } from "@/lib/billing/billing-cycle";
-import { previousNewIndex } from "@/lib/billing/meter-reading";
+import { getPreviousNewIndexes } from "@/lib/people";
+import { getActiveTenancy } from "@/lib/tenancies";
 import type { WaterCalcType } from "@/types";
 import { MeterInputForm } from "./meter-input-form";
 
@@ -33,6 +34,16 @@ export default async function TenantMeterInputPage() {
 
   // Kỳ đang chốt của phòng — cùng hàm admin dùng để nhập chỉ số/tạo hóa đơn (issue #4).
   const month = billingMonthFor(config.billing_day);
+
+  // Người mới vào chưa tới kỳ đầu của lượt thuê → kỳ hiện tại còn là của người thuê trước.
+  const tenancy = await getActiveTenancy(supabase, roomId);
+  if (tenancy && month < tenancy.start_month) {
+    return (
+      <div className="rounded-xl border border-dashed border-neutral-200 p-6 text-center text-sm text-neutral-600">
+        Kỳ hóa đơn đầu tiên của bạn là {formatMonthLabel(tenancy.start_month)}. Tới ngày chốt kỳ đó bạn sẽ nhập chỉ số ở đây.
+      </div>
+    );
+  }
 
   // Fetch full history (last 12 months) for both tables in parallel
   const [{ data: allMeterReadings }, { data: allWaterReadings }, { data: invoice }] = await Promise.all([
@@ -77,12 +88,8 @@ export default async function TenantMeterInputPage() {
       : null;
 
   // Chỉ số cũ = chỉ số mới kỳ trước; undefined → chưa có kỳ trước, tenant tự nhập.
-  const previousIndexes = {
-    single: previousNewIndex(meterReadings.filter((r) => r.meter_type === "single"), month),
-    indoor: previousNewIndex(meterReadings.filter((r) => r.meter_type === "indoor"), month),
-    outdoor: previousNewIndex(meterReadings.filter((r) => r.meter_type === "outdoor"), month),
-    water: previousNewIndex(waterReadings, month),
-  };
+  // Kỳ trước có thể thuộc người thuê trước (RLS không cho đọc) → lấy con số bằng service role.
+  const previousIndexes = await getPreviousNewIndexes(roomId, month);
 
   return (
     <div className="space-y-6">

@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { normalizeBillingDay } from "@/lib/billing/billing-cycle";
+import { billingMonthFor, normalizeBillingDay } from "@/lib/billing/billing-cycle";
+import { getActiveTenancy } from "@/lib/tenancies";
 import type { RoomType, WaterCalcType } from "@/types";
 
 export interface RoomActionResult {
@@ -104,6 +105,9 @@ export async function setRoomActive(roomId: string, active: boolean): Promise<Ro
   const supabase = await createClient();
 
   if (!active) {
+    if (await getActiveTenancy(supabase, roomId)) {
+      return { success: false, error: "Phòng đang có lượt thuê — bấm “Trả phòng” (quyết toán) trước khi ngưng phòng." };
+    }
     const { count } = await supabase
       .from("users")
       .select("id", { count: "exact", head: true })
@@ -132,6 +136,19 @@ export async function setRoomActive(roomId: string, active: boolean): Promise<Ro
 export async function removeTenantFromRoom(userId: string, roomId: string): Promise<RoomActionResult> {
   await requireAdmin();
   const supabase = await createClient();
+
+  // Người cuối cùng đi = trả phòng: phải quyết toán cọc + chỉ số cuối, không chỉ gỡ tài khoản.
+  if (await getActiveTenancy(supabase, roomId)) {
+    const { count } = await supabase
+      .from("users")
+      .select("id", { count: "exact", head: true })
+      .eq("room_id", roomId)
+      .eq("role", "tenant");
+    if ((count ?? 0) <= 1) {
+      return { success: false, error: "Đây là người thuê cuối cùng — dùng “Trả phòng” để quyết toán cọc thay vì gỡ." };
+    }
+  }
+
   const { data, error } = await supabase
     .from("users")
     .update({ room_id: null })
@@ -141,6 +158,15 @@ export async function removeTenantFromRoom(userId: string, roomId: string): Prom
     .select("id");
   if (error) return { success: false, error: "Không thể gỡ người thuê. Vui lòng thử lại." };
   if (!data || data.length === 0) return { success: false, error: "Người này không còn ở phòng này." };
+
+  // Rời giữa lượt thuê: vẫn xem lại được tới kỳ đang chốt, không thấy các kỳ sau (tenancy_members.until_month).
+  const tenancy = await getActiveTenancy(supabase, roomId);
+  if (tenancy) {
+    const { data: config } = await supabase.from("billing_config").select("billing_day").eq("room_id", roomId).single();
+    let untilMonth = billingMonthFor(config?.billing_day ?? 1);
+    if (untilMonth < tenancy.start_month) untilMonth = tenancy.start_month;
+    await supabase.from("tenancy_members").update({ until_month: untilMonth }).eq("tenancy_id", tenancy.id).eq("user_id", userId);
+  }
 
   revalidatePath(`/rooms/${roomId}`);
   revalidatePath("/rooms");

@@ -166,21 +166,25 @@ export type Database = {
           breakdown: Json
           created_at: string
           id: string
+          kind: string
           month: string
           paid_at: string | null
           qr_url: string | null
           room_id: string
           status: string
+          tenancy_id: string | null
           total_amount: number
         }
         Insert: {
           breakdown: Json
           created_at?: string
           id?: string
+          kind?: string
           month: string
           paid_at?: string | null
           qr_url?: string | null
           room_id: string
+          tenancy_id?: string | null
           status?: string
           total_amount: number
         }
@@ -188,11 +192,13 @@ export type Database = {
           breakdown?: Json
           created_at?: string
           id?: string
+          kind?: string
           month?: string
           paid_at?: string | null
           qr_url?: string | null
           room_id?: string
           status?: string
+          tenancy_id?: string | null
           total_amount?: number
         }
         Relationships: [
@@ -319,6 +325,69 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      tenancies: {
+        Row: {
+          created_at: string
+          deposit_amount: number | null
+          deposit_months: number | null
+          end_month: string | null
+          handover_note: string | null
+          id: string
+          move_in_date: string
+          move_out_date: string | null
+          room_id: string
+          settlement_invoice_id: string | null
+          start_month: string
+        }
+        Insert: {
+          created_at?: string
+          deposit_amount?: number | null
+          deposit_months?: number | null
+          end_month?: string | null
+          handover_note?: string | null
+          id?: string
+          move_in_date: string
+          move_out_date?: string | null
+          room_id: string
+          settlement_invoice_id?: string | null
+          start_month: string
+        }
+        Update: {
+          created_at?: string
+          deposit_amount?: number | null
+          deposit_months?: number | null
+          end_month?: string | null
+          handover_note?: string | null
+          id?: string
+          move_in_date?: string
+          move_out_date?: string | null
+          room_id?: string
+          settlement_invoice_id?: string | null
+          start_month?: string
+        }
+        Relationships: []
+      }
+      tenancy_members: {
+        Row: {
+          created_at: string
+          tenancy_id: string
+          until_month: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          tenancy_id: string
+          until_month?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          tenancy_id?: string
+          until_month?: string | null
+          user_id?: string
+        }
+        Relationships: []
       }
       room_invites: {
         Row: {
@@ -470,6 +539,8 @@ export type Database = {
     }
     Functions: {
       is_admin: { Args: never; Returns: boolean }
+      my_tenancy_room_ids: { Args: never; Returns: string[] }
+      tenant_can_see_room_month: { Args: { p_month: string; p_room_id: string }; Returns: boolean }
       my_room_id: { Args: never; Returns: string }
       room_allows_tenant_input: {
         Args: { p_room_id: string }

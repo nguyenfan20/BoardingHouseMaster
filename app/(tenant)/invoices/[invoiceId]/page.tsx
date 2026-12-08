@@ -18,7 +18,8 @@ export default async function TenantInvoiceDetailPage({ params }: { params: Prom
   const { data: invoice } = await supabase.from("invoices").select("*").eq("id", invoiceId).single();
   if (!invoice) notFound();
 
-  const isUnpaid = invoice.status === "unpaid";
+  // Quyết toán được hoàn cọc (total_amount = 0) không cần khối thanh toán.
+  const isUnpaid = invoice.status === "unpaid" && invoice.total_amount > 0;
   const [{ data: room }, { data: config }, { data: bankInfo }] = await Promise.all([
     supabase.from("rooms").select("name").eq("id", invoice.room_id).single(),
     supabase.from("billing_config").select("billing_day").eq("room_id", invoice.room_id).maybeSingle(),
@@ -70,7 +71,9 @@ export default async function TenantInvoiceDetailPage({ params }: { params: Prom
         <PaymentPanel
           qrUrl={invoice.qr_url}
           transfer={transferInfoFor(invoice, room?.name, bankInfo)}
-          dueLabel={dueLabelFor(invoice, config?.billing_day ?? 1).text}
+          dueLabel={
+            invoice.kind === "settlement" ? "Quyết toán trả phòng (đã trừ tiền cọc)" : dueLabelFor(invoice, config?.billing_day ?? 1).text
+          }
           fileName={`QR-${fileName}`}
         />
       )}

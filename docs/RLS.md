@@ -101,6 +101,28 @@ $$ language sql stable security definer;
   insert trực tiếp.
 - DELETE: không cho phép qua client.
 
+## `tenancies`, `tenancy_members` (migration 0011)
+
+- SELECT: admin tất cả; tenant chỉ lượt thuê mình là thành viên / dòng thành viên của chính mình.
+- INSERT/UPDATE/DELETE: chỉ admin (Nhận phòng, Trả phòng, gỡ người). Đăng ký qua link mời thêm
+  thành viên bằng service role trong Server Action (như tạo `users`).
+- Hàm `security definer`:
+  - `tenant_can_see_room_month(room_id, month)` — true nếu user hiện tại là thành viên một lượt thuê
+    của phòng đó và `month` nằm trong `start_month..coalesce(end_month, ∞)` (và `<= until_month`).
+  - `my_tenancy_room_ids()` — các phòng thuộc lượt thuê của user (để đọc tên phòng cũ).
+
+## Thay đổi quyền SELECT theo lượt thuê (migration 0011)
+
+`invoices`, `extra_fees`, `meter_readings`, `water_readings`: SELECT của tenant đổi từ
+`room_id = my_room_id()` sang `tenant_can_see_room_month(room_id, month)` — không còn thấy dữ liệu
+của người thuê trước/sau. INSERT/UPDATE của tenant (nhập chỉ số, khai/hủy phụ phí) vẫn theo
+`my_room_id()` — người đã trả phòng (`room_id = null`) không ghi được gì.
+`rooms`: SELECT thêm `id in my_tenancy_room_ids()` để người đã trả phòng còn thấy tên phòng.
+
+Chỉ số cũ của kỳ đầu lượt thuê nằm ở kỳ của người trước (tenant không đọc được nữa) → trang
+`/meter-input` và `submitTenantReadings` lấy "chỉ số mới kỳ trước" bằng service role
+(`lib/people.ts → getPreviousNewIndexes`), chỉ trả về con số.
+
 ## Lưu ý triển khai
 
 - Tất cả Server Actions chạy nghiệp vụ nhạy cảm (generate invoice, duyệt extra_fee, tạo

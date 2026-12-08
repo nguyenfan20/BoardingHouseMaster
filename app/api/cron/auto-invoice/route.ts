@@ -54,7 +54,7 @@ async function notifyTenants(
 interface RoomResult {
   roomId: string;
   roomName: string;
-  status: "created" | "skipped_exists" | "skipped_missing_meter" | "skipped_missing_water" | "error";
+  status: "created" | "skipped_exists" | "skipped_no_tenancy" | "skipped_missing_meter" | "skipped_missing_water" | "error";
   month: string;
   totalAmount?: number;
   error?: string;
@@ -85,6 +85,9 @@ export async function GET(request: Request) {
   }
 
   const configByRoomId = new Map(configs.map((c) => [c.room_id, c]));
+  // Lượt thuê đang ở — phòng trống không tạo hóa đơn (docs/SCHEMA.md Quyết định #14).
+  const { data: activeTenancies } = await supabase.from("tenancies").select("id, room_id, start_month").is("end_month", null);
+  const tenancyByRoomId = new Map((activeTenancies ?? []).map((t) => [t.room_id, t]));
 
   // 2) Lấy danh sách hóa đơn đã có để kiểm tra trùng
   const { data: existingInvoices } = await supabase.from("invoices").select("room_id, month, status");
@@ -112,6 +115,12 @@ export async function GET(request: Request) {
       } else {
         continue;
       }
+    }
+
+    const tenancy = tenancyByRoomId.get(room.id);
+    if (!tenancy || month < tenancy.start_month) {
+      results.push({ roomId: room.id, roomName: room.name, status: "skipped_no_tenancy", month });
+      continue;
     }
 
     // Đã có hóa đơn cho kỳ này?
@@ -181,6 +190,8 @@ export async function GET(request: Request) {
             breakdown: breakdown as unknown as Json,
             total_amount: breakdown.totalAmount,
             qr_url: qrUrl,
+            tenancy_id: tenancy.id,
+            kind: "monthly",
           },
           { onConflict: "room_id,month" }
         )
