@@ -19,6 +19,16 @@ Format mỗi entry:
 
 ---
 
+## 2026-12-09 — Làm tròn tiền về đồng; thông báo hóa đơn gửi theo thành viên lượt thuê
+
+- Phát hiện khi thử trả phòng Test trên production: hóa đơn quyết toán ra **4.341.622,5 đ** vì thuế 4,5% không làm tròn (lỗi có từ đầu, hóa đơn tháng cũng dính khi số không chẵn). Giờ mọi khoản tiền (điện gốc, thuế, phụ thu, nước m³) làm tròn về đồng gần nhất ngay khi tính (`lib/billing/round.ts → roundVnd`, docs/BILLING.md § 0), có test cho đúng ca thật (161.122,5 → 161.123). Hóa đơn đã tạo giữ nguyên snapshot; tạo lại thì làm tròn.
+- Người đã trả phòng không nhận thông báo "Đã hoàn tất quyết toán" vì `markInvoicePaid` báo cho "tenant đang ở phòng" (họ đã bị gỡ). Giờ `markInvoicePaid` và `generateInvoiceForRoom` báo cho **thành viên lượt thuê của hóa đơn** (bỏ người rời trước kỳ đó); hóa đơn chưa gắn lượt thuê thì như cũ.
+
+**Vì sao:** hóa đơn có số lẻ dưới 1 đồng (QR thì tự làm tròn → lệch với số in); người trả phòng là người cần biết quyết toán đã xong.
+**File liên quan:** `lib/billing/{round,calculate-electricity,calculate-water}.ts`, `lib/billing/__tests__/calculate-{electricity,water}.test.ts`, `app/(admin)/room-invoices/actions.ts`, `app/(admin)/rooms/[roomId]/actions.ts`, `docs/{BILLING,SERVER_ACTIONS}.md`.
+
+---
+
 ## 2026-12-08 — Lượt thuê, tiền cọc, trả phòng + quyết toán; tenant chỉ xem hóa đơn của lượt thuê mình
 
 - **Lỗi lộ dữ liệu đã sửa:** trước đây RLS cho tenant xem mọi `invoices`/`extra_fees`/`meter_readings`/`water_readings` theo `room_id` → người thuê mới thấy toàn bộ hóa đơn, phụ phí, chỉ số của người thuê trước; người đã bị gỡ thì mất hết lịch sử của chính mình.

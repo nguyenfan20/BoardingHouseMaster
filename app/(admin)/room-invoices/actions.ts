@@ -57,6 +57,26 @@ export interface PaidActionResult {
   error?: string;
 }
 
+/**
+ * Ai nhận thông báo về một hóa đơn: thành viên lượt thuê của hóa đơn (kể cả người ĐÃ trả phòng —
+ * hóa đơn quyết toán là của họ), trừ người rời phòng trước kỳ đó (`until_month`). Hóa đơn chưa gắn
+ * lượt thuê (dữ liệu cũ) → tenant đang ở phòng như trước.
+ */
+async function invoiceRecipients(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  invoice: { room_id: string; month: string; tenancy_id: string | null }
+): Promise<string[]> {
+  if (invoice.tenancy_id) {
+    const { data: members } = await supabase
+      .from("tenancy_members")
+      .select("user_id, until_month")
+      .eq("tenancy_id", invoice.tenancy_id);
+    return (members ?? []).filter((m) => !m.until_month || m.until_month >= invoice.month).map((m) => m.user_id);
+  }
+  const { data: tenants } = await supabase.from("users").select("id").eq("room_id", invoice.room_id).eq("role", "tenant");
+  return (tenants ?? []).map((t) => t.id);
+}
+
 function revalidateInvoicePages(roomId: string, invoiceId: string) {
   revalidatePath(`/rooms/${roomId}`);
   revalidatePath("/room-invoices");
@@ -79,16 +99,15 @@ export async function markInvoicePaid(invoiceId: string): Promise<PaidActionResu
     .update({ status: "paid", paid_at: new Date().toISOString() })
     .eq("id", invoiceId)
     .eq("status", "unpaid")
-    .select("id, room_id, month, total_amount, kind")
+    .select("id, room_id, month, total_amount, kind, tenancy_id")
     .maybeSingle();
   if (error) return { success: false, error: "Không thể cập nhật hóa đơn. Vui lòng thử lại." };
   if (!invoice) return { success: false, error: "Hóa đơn không tồn tại hoặc đã được ghi nhận thanh toán." };
 
   try {
-    const { data: tenants } = await supabase.from("users").select("id").eq("room_id", invoice.room_id).eq("role", "tenant");
-    for (const t of tenants ?? []) {
+    for (const userId of await invoiceRecipients(supabase, invoice)) {
       await createNotification({
-        userId: t.id,
+        userId,
         type: "invoice_paid",
         title:
           invoice.kind === "settlement"

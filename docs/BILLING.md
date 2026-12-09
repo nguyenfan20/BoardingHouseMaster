@@ -5,14 +5,22 @@
 > Toàn bộ hàm trong `/lib/billing` phải là **pure function** (input → output, không side effect,
 > không gọi DB) để test được độc lập.
 
+## 0. Làm tròn tiền (2026-12-09)
+
+Mọi **khoản tiền** trong breakdown (tiền điện gốc, thuế điện, phụ thu 2 đồng hồ, tiền nước) được
+làm tròn về **đồng gần nhất** ngay khi tính (`roundVnd = Math.round`, 0,5 làm tròn lên), rồi tổng là
+tổng các khoản đã làm tròn — hóa đơn không bao giờ có số lẻ dưới 1 đồng và số in trên hóa đơn khớp
+số trên mã QR. Chỉ số kWh/m³ giữ nguyên (có thể lẻ). Trước ngày này thuế 4,5% không làm tròn nên
+có hóa đơn ra 4.341.622,5 đ; hóa đơn cũ giữ nguyên snapshot, chỉ hóa đơn tạo/tạo lại sau mới làm tròn.
+
 ## 1. Điện — phòng thường (1 đồng hồ, `has_dual_meter = false`)
 
 Input: `{ oldIndex, newIndex, electricityRate, electricityTaxPercent }`
 
 ```
 consumedKwh   = newIndex - oldIndex
-electricity   = consumedKwh * electricityRate
-tax           = electricity * (electricityTaxPercent / 100)
+electricity   = roundVnd(consumedKwh * electricityRate)
+tax           = roundVnd(electricity * (electricityTaxPercent / 100))
 totalElectric = electricity + tax
 ```
 
@@ -26,15 +34,15 @@ Input: `{ indoor: {oldIndex,newIndex}, outdoor: {oldIndex,newIndex}, electricity
 consumedIndoor  = indoor.newIndex - indoor.oldIndex
 consumedOutdoor = outdoor.newIndex - outdoor.oldIndex
 consumedKwh     = consumedIndoor + consumedOutdoor
-electricity     = consumedKwh * electricityRate   // "Tiền điện gốc"
+electricity     = roundVnd(consumedKwh * electricityRate)   // "Tiền điện gốc"
 
 // CHỈ MỘT trong hai áp dụng — không cộng cả hai:
 if dualMeterSurchargePercent > 0:
-    surcharge     = electricity * (dualMeterSurchargePercent / 100)
+    surcharge     = roundVnd(electricity * (dualMeterSurchargePercent / 100))
     totalElectric = electricity + surcharge
     tax = 0
 else:
-    tax           = electricity * (electricityTaxPercent / 100)
+    tax           = roundVnd(electricity * (electricityTaxPercent / 100))
     totalElectric = electricity + tax
     surcharge = 0
 ```
@@ -60,7 +68,7 @@ water = waterRate   // admin đặt cố định cho phòng
 ### 3.3 `per_m3`
 ```
 consumedM3 = newIndex - oldIndex   // từ water_readings
-water = consumedM3 * waterRate     // waterRate mặc định 25,000
+water = roundVnd(consumedM3 * waterRate)   // waterRate mặc định 25,000
 ```
 
 Output breakdown: `{ calcType, waterRate, numOccupants?, consumedM3?, water }`

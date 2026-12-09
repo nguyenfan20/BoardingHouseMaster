@@ -85,7 +85,9 @@ xem RLS.md § Lưu ý triển khai).
   của phòng đó.
 - `markInvoicePaid(invoiceId)` — **ở `app/(admin)/room-invoices/actions.ts`** (dùng chung danh sách,
   chi tiết hóa đơn, trang phòng — issue #12). Chỉ đổi khi đang `unpaid`: `status = 'paid'`,
-  `paid_at = now()` + `createNotification` type `invoice_paid` cho tenant của phòng.
+  `paid_at = now()` + `createNotification` type `invoice_paid` cho **thành viên lượt thuê của hóa đơn**
+  (kể cả người đã trả phòng — quan trọng với hóa đơn quyết toán; bỏ người rời trước kỳ đó). Hóa đơn chưa
+  gắn lượt thuê → tenant đang ở phòng. `generateInvoiceForRoom` cũng báo theo thành viên lượt thuê.
 - `undoInvoicePaid(invoiceId)` — hoàn tác (nút "Hoàn tác" trên toast): chỉ khi đang `paid` → `unpaid`,
   `paid_at = null`, xoá thông báo `invoice_paid` của hóa đơn đó (service role).
 

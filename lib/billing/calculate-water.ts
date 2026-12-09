@@ -1,5 +1,6 @@
 // Công thức: docs/BILLING.md §3. Pure function, không side effect.
 import type { WaterInput, WaterBreakdown } from "./types";
+import { roundVnd } from "./round";
 
 export function calculateWater(input: WaterInput): WaterBreakdown {
   switch (input.calcType) {
@@ -22,7 +23,7 @@ export function calculateWater(input: WaterInput): WaterBreakdown {
         calcType: "per_m3",
         waterRate: input.waterRate,
         consumedM3,
-        water: consumedM3 * input.waterRate,
+        water: roundVnd(consumedM3 * input.waterRate),
       };
     }
   }

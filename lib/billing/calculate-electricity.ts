@@ -5,13 +5,14 @@ import type {
   DualMeterInput,
   DualMeterBreakdown,
 } from "./types";
+import { roundVnd } from "./round";
 
 export function calculateSingleMeterElectricity(
   input: SingleMeterInput
 ): SingleMeterBreakdown {
   const consumedKwh = input.newIndex - input.oldIndex;
-  const electricity = consumedKwh * input.electricityRate;
-  const tax = electricity * (input.electricityTaxPercent / 100);
+  const electricity = roundVnd(consumedKwh * input.electricityRate);
+  const tax = roundVnd(electricity * (input.electricityTaxPercent / 100));
   const totalElectric = electricity + tax;
 
   return {
@@ -31,15 +32,15 @@ export function calculateDualMeterElectricity(
   const consumedIndoor = input.indoor.newIndex - input.indoor.oldIndex;
   const consumedOutdoor = input.outdoor.newIndex - input.outdoor.oldIndex;
   const consumedKwh = consumedIndoor + consumedOutdoor;
-  const electricity = consumedKwh * input.electricityRate;
+  const electricity = roundVnd(consumedKwh * input.electricityRate);
 
   // Chỉ MỘT trong hai áp dụng — xem docs/BILLING.md §2 (invariant).
   let surcharge = 0;
   let tax = 0;
   if (input.dualMeterSurchargePercent > 0) {
-    surcharge = electricity * (input.dualMeterSurchargePercent / 100);
+    surcharge = roundVnd(electricity * (input.dualMeterSurchargePercent / 100));
   } else {
-    tax = electricity * (input.electricityTaxPercent / 100);
+    tax = roundVnd(electricity * (input.electricityTaxPercent / 100));
   }
   const totalElectric = electricity + surcharge + tax;
 
