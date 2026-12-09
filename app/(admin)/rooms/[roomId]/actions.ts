@@ -224,8 +224,15 @@ export async function generateInvoiceForRoom(roomId: string, month: string): Pro
   // (docs/NOTIFICATIONS.md § Khi nào tạo notification).
   if (!existing) {
     try {
-      const { data: tenants } = await supabase.from("users").select("id").eq("room_id", roomId);
-      for (const t of tenants ?? []) {
+      // Thành viên lượt thuê của kỳ này (không phải "ai đang ở phòng") — docs/SCHEMA.md Quyết định #14.
+      const { data: members } = await supabase
+        .from("tenancy_members")
+        .select("user_id, until_month")
+        .eq("tenancy_id", tenancy.id);
+      const tenants = (members ?? [])
+        .filter((m) => !m.until_month || m.until_month >= month)
+        .map((m) => ({ id: m.user_id }));
+      for (const t of tenants) {
         await createNotification({
           userId: t.id,
           type: "invoice_created",

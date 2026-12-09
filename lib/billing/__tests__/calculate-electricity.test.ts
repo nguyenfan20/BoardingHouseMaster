@@ -68,3 +68,35 @@ describe("calculateDualMeterElectricity", () => {
     expect(result.totalElectric).toBe(70000);
   });
 });
+
+describe("làm tròn tiền về đồng (docs/BILLING.md § 0)", () => {
+  it("thuế 4,5% ra số lẻ → làm tròn, tổng là số nguyên", () => {
+    // 1.023 kWh × 3.500 = 3.580.500; thuế 4,5% = 161.122,5 → 161.123 (ca thật phòng Test 12/2026)
+    const r = calculateDualMeterElectricity({
+      indoor: { oldIndex: 6173, newIndex: 6277 },
+      outdoor: { oldIndex: 1097, newIndex: 2016 },
+      electricityRate: 3500,
+      electricityTaxPercent: 4.5,
+      dualMeterSurchargePercent: 0,
+    });
+    expect(r.tax).toBe(161123);
+    expect(r.totalElectric).toBe(3741623);
+    expect(Number.isInteger(r.totalElectric)).toBe(true);
+  });
+
+  it("chỉ số lẻ (kWh thập phân) → tiền điện gốc làm tròn", () => {
+    const r = calculateSingleMeterElectricity({ oldIndex: 100, newIndex: 100.3, electricityRate: 3500, electricityTaxPercent: 0 });
+    expect(r.electricity).toBe(1050);
+  });
+
+  it("phụ thu 2 đồng hồ làm tròn", () => {
+    const r = calculateDualMeterElectricity({
+      indoor: { oldIndex: 0, newIndex: 1 },
+      outdoor: { oldIndex: 0, newIndex: 0 },
+      electricityRate: 3333,
+      electricityTaxPercent: 0,
+      dualMeterSurchargePercent: 10,
+    });
+    expect(r.surcharge).toBe(333);
+  });
+});
