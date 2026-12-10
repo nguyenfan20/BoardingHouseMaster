@@ -31,7 +31,9 @@ export default async function AdminInvoiceDetailPage({ params }: { params: Promi
               : invoice.total_amount > 0
                 ? "Chờ quyết toán — người thuê còn phải trả thêm"
                 : "Chờ quyết toán — cần hoàn cọc cho người thuê"
-            : invoice.status === "paid"
+            : invoice.status === "paid" && invoice.total_amount === 0
+              ? "Không cần thu — đã trừ khoản quản lý thiếu người thuê"
+              : invoice.status === "paid"
               ? invoice.paid_at
                 ? `Đã thu ngày ${formatVnDate(invoice.paid_at)}`
                 : "Đã thu (trước khi có ghi nhận ngày thu)"

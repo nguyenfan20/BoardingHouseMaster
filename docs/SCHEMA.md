@@ -310,3 +310,26 @@ còn phải trả > 0.
       ngày đăng ký tài khoản sớm nhất của phòng (theo `billing_day`, giờ VN), thành viên = tenant
       hiện tại, cọc = null (admin nhập sau). Hóa đơn từ kỳ đó gán `tenancy_id`; hóa đơn trước đó để
       null → chỉ admin xem.
+
+## Bảng: `invoice_credits` (mới — khoản trừ cho tenant, Quyết định #15)
+
+Khoản admin thiếu tenant, trừ vào hóa đơn kỳ `month` của phòng (docs/BILLING.md § 5b). Nhập ở màn
+Chốt tháng trước khi tạo hóa đơn; khoản trừ được đọc lại mỗi lần tạo/tạo lại hóa đơn kỳ đó. Đã có hóa
+đơn kỳ đó thì Chốt tháng không cho thêm/xoá nữa (muốn sửa: thêm/xoá rồi tạo lại hóa đơn ở trang phòng).
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| id | uuid PK | |
+| room_id | uuid FK → rooms.id on delete cascade | |
+| month | date | kỳ hóa đơn ("YYYY-MM-01") |
+| tenancy_id | uuid null FK → tenancies.id on delete set null | lượt thuê của kỳ đó |
+| name | text not null | VD "Tenant ứng tiền sửa ống nước" |
+| amount | numeric not null, check > 0 | số tiền trừ (đồng) |
+| created_by | uuid null FK → users.id | |
+| created_at | timestamptz | |
+
+## Quyết định (2026-12-10 — khoản trừ cho tenant)
+
+15. **Khoản trừ + trừ tiếp kỳ sau** (migration `0012_invoice_credits.sql`): không lưu "số dư" riêng —
+    phần trừ chưa hết nằm trong `invoices.breakdown.credits.carryOut` của hóa đơn kỳ đó và được hóa
+    đơn kỳ sau (cùng lượt thuê) đọc làm `carryIn`. Hóa đơn 0 đ tự `paid` (không cần thu), không QR.

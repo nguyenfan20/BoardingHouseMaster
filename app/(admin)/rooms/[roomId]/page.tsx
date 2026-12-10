@@ -6,6 +6,8 @@ import { billingMonthFor, vietnamToday } from "@/lib/billing/billing-cycle";
 import { StartTenancyDialog } from "./start-tenancy-dialog";
 import { SettleTenancyDialog } from "./settle-tenancy-dialog";
 import { DepositEditor } from "./deposit-editor";
+import { CreditsEditor } from "../../closing/credits-editor";
+import { carryOutOf } from "@/lib/billing/credits";
 
 /** "2026-12-20" → "20/12/2026". */
 function formatIsoDateVn(iso: string) {
@@ -65,6 +67,7 @@ export default async function RoomDetailPage({
     { data: waterReadings },
     { data: tenancies },
     { data: approvedFees },
+    { data: roomCredits },
   ] = await Promise.all([
     supabase.from("rooms").select("*").eq("id", roomId).single(),
     supabase
@@ -107,6 +110,7 @@ export default async function RoomDetailPage({
       .select("id, fee_name, amount, note, status, month, invoice_id")
       .eq("room_id", roomId)
       .eq("status", "approved"),
+    supabase.from("invoice_credits").select("id, month, name, amount").eq("room_id", roomId).order("created_at"),
   ]);
 
   if (!room) notFound();
@@ -155,6 +159,18 @@ export default async function RoomDetailPage({
     ...(waterReadings ?? []).map((r) => ({ key: "water" as const, month: r.month, old_index: r.old_index, new_index: r.new_index })),
   ];
   const settlementInvoiceById = new Map((invoices ?? []).map((inv) => [inv.id, inv]));
+  // Khoản trừ cho tenant (docs/BILLING.md § 5b): kỳ hiện tại + phần chuyển từ kỳ trước cùng lượt thuê.
+  const tenancyInvoiceCarries = activeTenancy
+    ? (invoices ?? [])
+        .filter((inv) => inv.tenancy_id === activeTenancy.id)
+        .map((inv) => ({ month: inv.month, carryOut: carryOutOf(inv.breakdown) }))
+    : [];
+  const currentCarryIn =
+    [...tenancyInvoiceCarries].sort((a, b) => b.month.localeCompare(a.month)).find((c) => c.month < currentMonth)?.carryOut ?? 0;
+  const currentCredits = (roomCredits ?? [])
+    .filter((c) => c.month === currentMonth)
+    .map((c) => ({ id: c.id, name: c.name, amount: Number(c.amount) }));
+  const canEditCurrentCredits = activeTenancy !== null && currentMonth >= activeTenancy.start_month;
 
   return (
     <div className="space-y-6">
@@ -262,6 +278,26 @@ export default async function RoomDetailPage({
             />
           </Card>
 
+          {canEditCurrentCredits && (
+            <Card as="section">
+              <CardHeader
+                title={`Khoản trừ cho tenant · kỳ ${formatMonthLabel(currentMonth)}`}
+                description="Tiền quản lý thiếu người thuê (VD họ ứng tiền sửa chữa) — trừ vào hóa đơn kỳ này; trừ không hết thì tự trừ tiếp kỳ sau."
+              />
+              <CreditsEditor
+                roomId={roomId}
+                month={currentMonth}
+                credits={currentCredits}
+                carryIn={currentCarryIn}
+                lockedReason={
+                  currentInvoice && currentInvoice.status === "paid" && currentInvoice.total_amount > 0
+                    ? `Hóa đơn kỳ ${formatMonthLabel(currentMonth)} đã thu tiền — không đổi khoản trừ được nữa.`
+                    : null
+                }
+              />
+            </Card>
+          )}
+
           <Card as="section">
             <CardHeader
               title="Tạo hóa đơn"
@@ -317,6 +353,8 @@ export default async function RoomDetailPage({
                         tenancyUnpaid={(invoices ?? [])
                           .filter((i) => i.tenancy_id === activeTenancy.id && i.status === "unpaid")
                           .map((i) => ({ id: i.id, month: i.month, amount: i.total_amount }))}
+                        credits={(roomCredits ?? []).map((c) => ({ month: c.month, name: c.name, amount: Number(c.amount) }))}
+                        tenancyInvoiceCarries={tenancyInvoiceCarries}
                         depositAmount={activeTenancy.deposit_amount}
                         depositMonths={activeTenancy.deposit_months}
                       />

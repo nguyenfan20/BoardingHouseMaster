@@ -2,6 +2,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { formatMonthLabel } from "@/lib/utils";
 import type { InvoiceBreakdown } from "@/lib/billing/types";
 import type { SettlementBreakdown } from "@/lib/billing/settlement";
+import type { CreditsBreakdown, InvoiceBreakdownWithCredits } from "@/lib/billing/credits";
 
 function formatVnd(amount: number) {
   return `${amount.toLocaleString("vi-VN")} đ`;
@@ -36,7 +37,8 @@ export function InvoiceCard({
   /** true khi trang đã có PaymentPanel (QR lớn ở trên) — QR trong thẻ chỉ còn để bản in có mã. */
   qrOnlyWhenPrinting?: boolean;
 }) {
-  const breakdown = invoice.breakdown as InvoiceBreakdown & { settlement?: SettlementBreakdown };
+  const breakdown = invoice.breakdown as InvoiceBreakdownWithCredits & { settlement?: SettlementBreakdown };
+  const credits = breakdown.credits;
   const tax = electricityTaxLabel(breakdown);
   // Hóa đơn quyết toán trả phòng (kind = 'settlement', docs/BILLING.md § 9).
   const settlement = breakdown.settlement;
@@ -45,7 +47,9 @@ export function InvoiceCard({
       ? "Đã quyết toán"
       : "Chờ quyết toán"
     : invoice.status === "paid"
-      ? "Đã thanh toán"
+      ? invoice.total_amount === 0
+        ? "Không cần thu"
+        : "Đã thanh toán"
       : "Chưa thanh toán";
 
   return (
@@ -80,6 +84,7 @@ export function InvoiceCard({
           {breakdown.extraFees.items.map((item, i) => (
             <Row key={`extra-${i}`} label={item.feeName} value={formatVnd(item.amount)} />
           ))}
+          {credits && <CreditRows credits={credits} isSettlement={!!settlement} />}
           {settlement ? (
             <SettlementRows settlement={settlement} />
           ) : (
@@ -110,6 +115,29 @@ export function InvoiceCard({
 function formatIsoDate(iso: string) {
   const [y, m, d] = iso.split("-");
   return `${d}/${m}/${y}`;
+}
+
+/** Khoản trừ cho tenant + phần chuyển kỳ trước/kỳ sau — docs/BILLING.md § 5b. */
+function CreditRows({ credits, isSettlement }: { credits: CreditsBreakdown; isSettlement: boolean }) {
+  return (
+    <>
+      <div className="!mt-4 flex justify-between border-t border-neutral-200 pt-3 font-medium text-neutral-900">
+        <span>Cộng tiền phòng & dịch vụ</span>
+        <span>{formatVnd(credits.subtotal)}</span>
+      </div>
+      {credits.items.map((item, i) => (
+        <Row key={`credit-${i}`} label={`Trừ: ${item.name}`} value={`− ${formatVnd(item.amount)}`} />
+      ))}
+      {credits.carryIn > 0 && <Row label="Trừ tiếp từ kỳ trước" value={`− ${formatVnd(credits.carryIn)}`} />}
+      {credits.carryOut > 0 && (
+        <p className="!mt-2 rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-700">
+          {isSettlement
+            ? `Còn ${formatVnd(credits.carryOut)} chưa trừ hết — đã cộng vào phần quyết toán bên dưới.`
+            : `Kỳ này không phải trả. Còn ${formatVnd(credits.carryOut)} sẽ trừ tiếp vào hóa đơn kỳ sau.`}
+        </p>
+      )}
+    </>
+  );
 }
 
 /** Phần quyết toán: kỳ cuối + khoản bàn giao + nợ cũ − cọc → hoàn lại / còn phải trả. */

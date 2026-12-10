@@ -27,5 +27,11 @@ export interface ClosingRow {
   previousKwh: number | null;
   /** Phụ phí đã duyệt sẽ vào hóa đơn kỳ này (cho tiền dự tính). */
   extraFees: ExtraFeeItem[];
+  /** Khoản trừ cho tenant của kỳ này (docs/BILLING.md § 5b). */
+  credits: { id: string; name: string; amount: number }[];
+  /** Phần trừ chuyển từ hóa đơn kỳ trước cùng lượt thuê. */
+  carryIn: number;
+  /** Có giá trị = hóa đơn kỳ này đã thu tiền, không đổi khoản trừ được. */
+  creditsLocked: string | null;
   invoice: { id: string; status: "paid" | "unpaid"; totalAmount: number } | null;
 }

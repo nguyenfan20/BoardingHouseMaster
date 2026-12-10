@@ -15,6 +15,7 @@ import { FIELD, FIELD_ERROR, FOCUS_RING } from "@/components/ui/styles";
 import { cn, formatMonthLabel } from "@/lib/utils";
 import { previousNewIndex, validateMeterReading } from "@/lib/billing/meter-reading";
 import { calculateInvoice } from "@/lib/billing/generate-invoice";
+import { applyCredits } from "@/lib/billing/credits";
 import {
   buildInvoiceInput,
   selectEligibleExtraFees,
@@ -57,6 +58,10 @@ export function SettleTenancyDialog(props: {
   approvedFees: ApprovedFeeLike[];
   roomInvoices: RoomInvoiceLike[];
   tenancyUnpaid: { id: string; month: string; amount: number }[];
+  /** Khoản trừ cho tenant của phòng (mọi kỳ) — lọc theo kỳ quyết toán. */
+  credits: { month: string; name: string; amount: number }[];
+  /** carryOut của các hóa đơn trong lượt thuê — lấy phần chuyển vào kỳ quyết toán. */
+  tenancyInvoiceCarries: { month: string; carryOut: number }[];
   depositAmount: number | null;
   depositMonths: number | null;
 }) {
@@ -129,8 +134,16 @@ export function SettleTenancyDialog(props: {
       extraFees: toExtraFeeItems(fees, month),
     });
     if (!built.ok) return null;
+    // Khoản trừ kỳ quyết toán + phần chuyển từ kỳ trước; phần dư cộng vào hoàn cọc (§ 5b, § 9).
+    const carryIn =
+      [...props.tenancyInvoiceCarries].sort((a, b) => b.month.localeCompare(a.month)).find((c) => c.month < month)?.carryOut ?? 0;
+    const finalPeriod = applyCredits(
+      calculateInvoice(built.input),
+      props.credits.filter((c) => c.month === month),
+      carryIn
+    );
     return calculateSettlement({
-      finalPeriod: calculateInvoice(built.input),
+      finalPeriod,
       handoverItems,
       unpaidInvoices: deductUnpaid ? unpaidInPeriod : [],
       depositAmount: props.depositAmount ?? 0,
@@ -330,7 +343,10 @@ export function SettleTenancyDialog(props: {
               <p className="mt-1 text-neutral-600">Nhập đủ chỉ số cuối để xem số tiền.</p>
             ) : (
               <dl className="mt-2 space-y-1">
-                <PreviewRow label={`Kỳ cuối ${month ? formatMonthLabel(month) : ""} (đủ tháng)`} value={vnd(preview.finalPeriodTotal)} />
+                <PreviewRow
+                  label={`Kỳ cuối ${month ? formatMonthLabel(month) : ""} (đủ tháng${preview.finalPeriodTotal < 0 ? ", đã trừ khoản quản lý thiếu" : ""})`}
+                  value={preview.finalPeriodTotal < 0 ? `− ${vnd(-preview.finalPeriodTotal)}` : vnd(preview.finalPeriodTotal)}
+                />
                 {preview.handoverTotal > 0 && <PreviewRow label="Khoản bàn giao" value={vnd(preview.handoverTotal)} />}
                 {preview.unpaidTotal > 0 && <PreviewRow label="Hóa đơn chưa thu" value={vnd(preview.unpaidTotal)} />}
                 <PreviewRow

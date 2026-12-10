@@ -125,7 +125,7 @@ export function GenerateInvoiceSection({
 
                   <div className="flex items-center gap-2">
                     <StatusBadge status={isPaid ? "paid" : "unpaid"}>
-                      {isPaid ? "Đã thanh toán" : "Chưa thanh toán"}
+                      {isPaid ? (inv.total_amount === 0 ? "Không cần thu" : "Đã thanh toán") : "Chưa thanh toán"}
                     </StatusBadge>
                     {!isPaid && (
                       <MarkPaidButton invoiceId={inv.id} roomName={roomName} month={inv.month} totalAmount={inv.total_amount} />

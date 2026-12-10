@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { validateMeterReading } from "@/lib/billing/meter-reading";
 import { formatMonthLabel } from "@/lib/utils";
 import { generateInvoiceForRoom } from "../rooms/[roomId]/actions";
+import { getTenancyForMonth } from "@/lib/tenancies";
 import type { MeterKey, SavedReading } from "./types";
 
 export interface ClosingActionResult {
@@ -106,4 +107,78 @@ export async function generateInvoicesForRooms(rooms: { roomId: string; month: s
   revalidatePath("/dashboard");
   revalidatePath("/room-invoices");
   return result;
+}
+
+/**
+ * Hóa đơn kỳ đó đã thu tiền thật (paid với total > 0) thì không đổi khoản trừ nữa. Hóa đơn 0 đ
+ * ("không cần thu") hoặc chưa thu thì vẫn đổi được — admin tạo lại hóa đơn để áp dụng.
+ */
+async function creditsLockedReason(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  roomId: string,
+  month: string
+): Promise<{ locked: string | null; invoiceExists: boolean }> {
+  const { data: invoice } = await supabase
+    .from("invoices")
+    .select("status, total_amount")
+    .eq("room_id", roomId)
+    .eq("month", month)
+    .maybeSingle();
+  if (invoice?.status === "paid" && invoice.total_amount > 0) {
+    return { locked: `Hóa đơn kỳ ${formatMonthLabel(month)} đã thu tiền — không đổi khoản trừ được nữa.`, invoiceExists: true };
+  }
+  return { locked: null, invoiceExists: invoice !== null };
+}
+
+export interface CreditActionResult extends ClosingActionResult {
+  /** Kỳ đó đã có hóa đơn → cần "Tạo / cập nhật hóa đơn" để áp dụng. */
+  needsRegenerate?: boolean;
+}
+
+/** Thêm khoản admin thiếu tenant, trừ vào hóa đơn kỳ `month` (docs/BILLING.md § 5b). */
+export async function addInvoiceCredit(
+  roomId: string,
+  month: string,
+  name: string,
+  amount: number
+): Promise<CreditActionResult> {
+  const { user } = await requireAdmin();
+  if (!/^\d{4}-\d{2}-01$/.test(month)) return { success: false, error: "Kỳ không hợp lệ." };
+  if (!name.trim()) return { success: false, error: "Nhập tên khoản trừ." };
+  if (!Number.isFinite(amount) || amount <= 0) return { success: false, error: "Số tiền phải lớn hơn 0." };
+
+  const supabase = await createClient();
+  const { locked, invoiceExists } = await creditsLockedReason(supabase, roomId, month);
+  if (locked) return { success: false, error: locked };
+  const tenancy = await getTenancyForMonth(supabase, roomId, month);
+
+  const { error } = await supabase.from("invoice_credits").insert({
+    room_id: roomId,
+    month,
+    tenancy_id: tenancy?.id ?? null,
+    name: name.trim(),
+    amount: Math.round(amount),
+    created_by: user.id,
+  });
+  if (error) return { success: false, error: "Không thể lưu khoản trừ. Vui lòng thử lại." };
+
+  revalidatePath("/closing");
+  revalidatePath(`/rooms/${roomId}`);
+  return { success: true, needsRegenerate: invoiceExists };
+}
+
+export async function deleteInvoiceCredit(creditId: string): Promise<CreditActionResult> {
+  await requireAdmin();
+  const supabase = await createClient();
+  const { data: credit } = await supabase.from("invoice_credits").select("room_id, month").eq("id", creditId).maybeSingle();
+  if (!credit) return { success: false, error: "Khoản trừ không còn tồn tại." };
+  const { locked, invoiceExists } = await creditsLockedReason(supabase, credit.room_id, credit.month);
+  if (locked) return { success: false, error: locked };
+
+  const { error } = await supabase.from("invoice_credits").delete().eq("id", creditId);
+  if (error) return { success: false, error: "Không thể xoá khoản trừ. Vui lòng thử lại." };
+
+  revalidatePath("/closing");
+  revalidatePath(`/rooms/${credit.room_id}`);
+  return { success: true, needsRegenerate: invoiceExists };
 }
