@@ -161,6 +161,39 @@ export type Database = {
           },
         ]
       }
+      invoice_credits: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          id: string
+          month: string
+          name: string
+          room_id: string
+          tenancy_id: string | null
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          month: string
+          name: string
+          room_id: string
+          tenancy_id?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          month?: string
+          name?: string
+          room_id?: string
+          tenancy_id?: string | null
+        }
+        Relationships: []
+      }
       invoices: {
         Row: {
           breakdown: Json

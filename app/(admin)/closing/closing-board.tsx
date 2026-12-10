@@ -8,6 +8,8 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { buildInvoiceInput } from "@/lib/billing/build-invoice-input";
 import { calculateInvoice } from "@/lib/billing/generate-invoice";
+import { applyCredits } from "@/lib/billing/credits";
+import { CreditsEditor } from "./credits-editor";
 import { isConsumptionSpike, validateMeterReading } from "@/lib/billing/meter-reading";
 import { cn, formatMonthLabel } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -27,12 +29,14 @@ const METER_LABEL: Record<MeterKey, string> = {
   water: "Nước (m³)",
 };
 
-type RowStatus = "missing" | "ready" | "created" | "paid";
+type RowStatus = "missing" | "ready" | "created" | "paid" | "zero";
 const STATUS_VIEW: Record<RowStatus, { badge: BadgeStatus; label: string }> = {
   missing: { badge: "pending", label: "Thiếu chỉ số" },
   ready: { badge: "active", label: "Sẵn sàng" },
   created: { badge: "unpaid", label: "Đã tạo" },
   paid: { badge: "paid", label: "Đã thu" },
+  // Hóa đơn 0 đ sau khi trừ khoản quản lý thiếu tenant (docs/BILLING.md § 5b).
+  zero: { badge: "used", label: "Không cần thu" },
 };
 
 const num = (n: number) => n.toLocaleString("vi-VN");
@@ -79,6 +83,9 @@ interface RowView {
   kwh: number | null;
   spike: boolean;
   estimate: number | null;
+  /** Tổng đã trừ (khoản trừ kỳ này + chuyển từ kỳ trước) và phần chuyển kỳ sau — chỉ khi dự tính. */
+  deducted: number;
+  carryOut: number;
 }
 
 function viewOf(row: ClosingRow, draft: Draft): RowView {
@@ -101,6 +108,8 @@ function viewOf(row: ClosingRow, draft: Draft): RowView {
   const kwh = valid ? electricKeys.reduce((sum, k) => sum + (readings![k]!.newIndex - readings![k]!.oldIndex), 0) : null;
 
   let estimate: number | null = row.invoice?.totalAmount ?? null;
+  let deducted = 0;
+  let carryOut = 0;
   if (!row.invoice && valid) {
     const built = buildInvoiceInput({
       room: row.room,
@@ -113,13 +122,21 @@ function viewOf(row: ClosingRow, draft: Draft): RowView {
       waterReading: readings!.water ? { old_index: readings!.water.oldIndex, new_index: readings!.water.newIndex } : null,
       extraFees: row.extraFees,
     });
-    if (built.ok) estimate = calculateInvoice(built.input).totalAmount;
+    if (built.ok) {
+      // Khoản trừ cho tenant + phần chuyển từ kỳ trước (docs/BILLING.md § 5b).
+      const withCredits = applyCredits(calculateInvoice(built.input), row.credits, row.carryIn);
+      estimate = withCredits.totalAmount;
+      deducted = (withCredits.credits?.creditsTotal ?? 0) + (withCredits.credits?.carryIn ?? 0);
+      carryOut = withCredits.credits?.carryOut ?? 0;
+    }
   }
 
   const savedComplete = row.meters.every((k) => row.saved[k] !== undefined);
   const status: RowStatus = row.invoice
     ? row.invoice.status === "paid"
-      ? "paid"
+      ? row.invoice.totalAmount === 0
+        ? "zero"
+        : "paid"
       : "created"
     : savedComplete
       ? "ready"
@@ -133,6 +150,8 @@ function viewOf(row: ClosingRow, draft: Draft): RowView {
     kwh,
     spike: kwh !== null && isConsumptionSpike(kwh, row.previousKwh),
     estimate,
+    deducted,
+    carryOut,
   };
 }
 
@@ -170,7 +189,7 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
   const readyTotal = readyRows.reduce((sum, r) => sum + (viewOf(r, initialDraft(r)).estimate ?? 0), 0);
   const counts = rows.reduce<Record<RowStatus, number>>(
     (acc, r) => ({ ...acc, [views[r.roomId].status]: acc[views[r.roomId].status] + 1 }),
-    { missing: 0, ready: 0, created: 0, paid: 0 }
+    { missing: 0, ready: 0, created: 0, paid: 0, zero: 0 }
   );
 
   function setField(roomId: string, key: MeterKey, field: "oldText" | "newText", value: string) {
@@ -220,7 +239,7 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
           {rows.length} phòng · <span className="font-medium text-neutral-900">{counts.missing}</span> thiếu chỉ số ·{" "}
           <span className="font-medium text-neutral-900">{counts.ready}</span> sẵn sàng ·{" "}
           <span className="font-medium text-neutral-900">{counts.created}</span> đã tạo ·{" "}
-          <span className="font-medium text-neutral-900">{counts.paid}</span> đã thu
+          <span className="font-medium text-neutral-900">{counts.paid + counts.zero}</span> đã thu / không cần thu
         </p>
         <Button type="button" onClick={() => setConfirmOpen(true)} disabled={readyRows.length === 0 || isGenerating}>
           Tạo hóa đơn cho {readyRows.length} phòng đã đủ chỉ số
@@ -345,6 +364,8 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
                   {!row.invoice && view.estimate !== null && (
                     <p className="hidden text-xs text-neutral-500 lg:block">dự tính</p>
                   )}
+                  {view.deducted > 0 && <p className="text-xs text-brand-700">đã trừ {num(view.deducted)} đ</p>}
+                  {view.carryOut > 0 && <p className="text-xs text-brand-700">còn {num(view.carryOut)} đ trừ kỳ sau</p>}
                 </div>
               </div>
 
@@ -377,6 +398,29 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
                   </Button>
                 )}
               </div>
+
+              {/* Khoản admin thiếu tenant — trừ vào hóa đơn kỳ này (docs/BILLING.md § 5b) */}
+              <details className="group lg:col-span-full" open={row.credits.length > 0 || row.carryIn > 0 ? true : undefined}>
+                <summary
+                  className={cn(
+                    "inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-xl text-sm font-medium text-brand-700 hover:text-brand-600",
+                    FOCUS_RING
+                  )}
+                >
+                  <span aria-hidden className="transition-transform duration-150 group-open:rotate-90">›</span>
+                  Khoản trừ cho tenant
+                  {row.credits.length > 0 && ` (${row.credits.length})`}
+                </summary>
+                <div className="mt-2">
+                  <CreditsEditor
+                    roomId={row.roomId}
+                    month={row.month}
+                    credits={row.credits}
+                    carryIn={row.carryIn}
+                    lockedReason={row.creditsLocked}
+                  />
+                </div>
+              </details>
             </li>
           );
         })}

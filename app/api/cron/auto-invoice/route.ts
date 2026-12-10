@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { normalizeBillingDay, billingMonthFor, vietnamToday } from "@/lib/billing/billing-cycle";
 import { calculateInvoice } from "@/lib/billing/generate-invoice";
+import { applyCredits } from "@/lib/billing/credits";
+import { loadCreditsContext } from "@/lib/invoice-credits";
 import { buildInvoiceInput, selectEligibleExtraFees, toExtraFeeItems } from "@/lib/billing/build-invoice-input";
 import { buildTransferContent, buildVietQrUrl } from "@/lib/vietqr";
 import { formatMonthLabel } from "@/lib/utils";
@@ -168,9 +170,12 @@ export async function GET(request: Request) {
       }
 
       // ── Tính hóa đơn ──
-      const breakdown = calculateInvoice(built.input);
+      // Khoản trừ cho tenant + phần trừ chuyển từ kỳ trước (docs/BILLING.md § 5b).
+      const credits = await loadCreditsContext(supabase, room.id, month, tenancy.id);
+      const breakdown = applyCredits(calculateInvoice(built.input), credits.items, credits.carryIn);
+      const nothingToPay = breakdown.totalAmount === 0;
 
-      const qrUrl = bankInfo
+      const qrUrl = bankInfo && !nothingToPay
         ? buildVietQrUrl({
             bankCode: bankInfo.bank_code,
             accountNo: bankInfo.account_no,
@@ -192,6 +197,8 @@ export async function GET(request: Request) {
             qr_url: qrUrl,
             tenancy_id: tenancy.id,
             kind: "monthly",
+            status: nothingToPay ? "paid" : "unpaid",
+            paid_at: nothingToPay ? new Date().toISOString() : null,
           },
           { onConflict: "room_id,month" }
         )

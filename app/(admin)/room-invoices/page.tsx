@@ -115,8 +115,15 @@ export default async function AdminInvoicesPage({
               header: "Trạng thái",
               cell: (inv) => (
                 <span className="inline-flex flex-col items-end gap-0.5 md:items-start">
-                  <StatusBadge status={inv.status as "paid" | "unpaid"} />
-                  {inv.paid_at && <span className="text-xs text-neutral-500">ngày {formatVnDate(inv.paid_at)}</span>}
+                  {inv.status === "paid" && inv.total_amount === 0 ? (
+                    // Hóa đơn 0 đ sau khi trừ khoản quản lý thiếu tenant (docs/BILLING.md § 5b).
+                    <StatusBadge status="used">Không cần thu</StatusBadge>
+                  ) : (
+                    <>
+                      <StatusBadge status={inv.status as "paid" | "unpaid"} />
+                      {inv.paid_at && <span className="text-xs text-neutral-500">ngày {formatVnDate(inv.paid_at)}</span>}
+                    </>
+                  )}
                 </span>
               ),
             },

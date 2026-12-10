@@ -123,6 +123,11 @@ Chỉ số cũ của kỳ đầu lượt thuê nằm ở kỳ của người tr�
 `/meter-input` và `submitTenantReadings` lấy "chỉ số mới kỳ trước" bằng service role
 (`lib/people.ts → getPreviousNewIndexes`), chỉ trả về con số.
 
+## `invoice_credits` (migration 0012)
+
+- SELECT: admin tất cả; tenant các kỳ trong lượt thuê của mình (`tenant_can_see_room_month`).
+- INSERT/UPDATE/DELETE: chỉ admin.
+
 ## Lưu ý triển khai
 
 - Tất cả Server Actions chạy nghiệp vụ nhạy cảm (generate invoice, duyệt extra_fee, tạo

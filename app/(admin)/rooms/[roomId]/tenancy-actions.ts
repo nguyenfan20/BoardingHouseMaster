@@ -6,6 +6,8 @@ import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { validateMeterReading } from "@/lib/billing/meter-reading";
 import { calculateInvoice } from "@/lib/billing/generate-invoice";
+import { applyCredits } from "@/lib/billing/credits";
+import { loadCreditsContext } from "@/lib/invoice-credits";
 import { buildInvoiceInput, selectEligibleExtraFees, toExtraFeeItems } from "@/lib/billing/build-invoice-input";
 import {
   calculateSettlement,
@@ -205,7 +207,9 @@ export async function settleTenancy(tenancyId: string, input: SettleInput): Prom
     extraFees: toExtraFeeItems(eligibleFees, month),
   });
   if (!built.ok) return { success: false, error: built.error };
-  const finalPeriod = calculateInvoice(built.input);
+  // Khoản trừ cho tenant kỳ cuối + phần trừ chuyển từ kỳ trước; phần còn dư cộng vào hoàn cọc (§ 5b, § 9).
+  const credits = await loadCreditsContext(supabase, roomId, month, tenancyId);
+  const finalPeriod = applyCredits(calculateInvoice(built.input), credits.items, credits.carryIn);
 
   const unpaid = input.deductUnpaid
     ? (tenancyUnpaid ?? []).map((i) => ({ id: i.id, month: i.month, amount: i.total_amount }))

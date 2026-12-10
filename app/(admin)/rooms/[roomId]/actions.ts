@@ -6,6 +6,8 @@ import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { buildRegisterUrl, generateInviteToken, INVITE_EXPIRY_DAYS } from "@/lib/invites";
 import { calculateInvoice } from "@/lib/billing/generate-invoice";
+import { applyCredits } from "@/lib/billing/credits";
+import { loadCreditsContext } from "@/lib/invoice-credits";
 import { buildInvoiceInput, selectEligibleExtraFees, toExtraFeeItems } from "@/lib/billing/build-invoice-input";
 import { buildTransferContent, buildVietQrUrl } from "@/lib/vietqr";
 import { createNotification } from "@/lib/notifications";
@@ -137,8 +139,14 @@ export async function generateInvoiceForRoom(roomId: string, month: string): Pro
   const { data: config } = await supabase.from("billing_config").select("*").eq("room_id", roomId).single();
   if (!room || !config) return { success: false, error: "Thiếu thông tin phòng hoặc cấu hình tính tiền." };
 
-  const { data: existing } = await supabase.from("invoices").select("id, status, kind").eq("room_id", roomId).eq("month", month).maybeSingle();
-  if (existing?.status === "paid") {
+  const { data: existing } = await supabase
+    .from("invoices")
+    .select("id, status, kind, total_amount")
+    .eq("room_id", roomId)
+    .eq("month", month)
+    .maybeSingle();
+  // Hóa đơn 0 đ tự "paid" (không cần thu, § 5b) → vẫn cho tạo lại vì chưa thu đồng nào.
+  if (existing?.status === "paid" && existing.total_amount > 0) {
     return { success: false, error: "Hóa đơn tháng này đã thanh toán — không thể tạo lại." };
   }
   if (existing?.kind === "settlement") {
@@ -179,10 +187,14 @@ export async function generateInvoiceForRoom(roomId: string, month: string): Pro
   });
   if (!built.ok) return { success: false, error: built.error };
 
-  const breakdown = calculateInvoice(built.input);
+  // Khoản trừ cho tenant + phần trừ chuyển từ kỳ trước (docs/BILLING.md § 5b).
+  const credits = await loadCreditsContext(supabase, roomId, month, tenancy.id);
+  const breakdown = applyCredits(calculateInvoice(built.input), credits.items, credits.carryIn);
+  const nothingToPay = breakdown.totalAmount === 0;
 
   const { data: bankInfo } = await supabase.from("bank_info").select("*").limit(1).maybeSingle();
-  const qrUrl = bankInfo
+  // Không có gì phải trả → không QR (yêu cầu chủ dự án).
+  const qrUrl = bankInfo && !nothingToPay
     ? buildVietQrUrl({
         bankCode: bankInfo.bank_code,
         accountNo: bankInfo.account_no,
@@ -203,6 +215,9 @@ export async function generateInvoiceForRoom(roomId: string, month: string): Pro
         qr_url: qrUrl,
         tenancy_id: tenancy.id,
         kind: "monthly",
+        // 0 đ → "không cần thu" (paid ngay) để không lọt vào "còn nợ"; có tiền → chưa thu.
+        status: nothingToPay ? "paid" : "unpaid",
+        paid_at: nothingToPay ? new Date().toISOString() : null,
       },
       { onConflict: "room_id,month" }
     )
@@ -237,7 +252,11 @@ export async function generateInvoiceForRoom(roomId: string, month: string): Pro
           userId: t.id,
           type: "invoice_created",
           title: `Hóa đơn tháng ${formatMonthLabel(month)} đã sẵn sàng`,
-          body: `Tổng tiền ${breakdown.totalAmount.toLocaleString("vi-VN")} đ.`,
+          body: nothingToPay
+            ? `Kỳ này không phải trả (đã trừ khoản quản lý thiếu bạn)${
+                breakdown.credits?.carryOut ? `, còn ${breakdown.credits.carryOut.toLocaleString("vi-VN")} đ trừ tiếp kỳ sau` : ""
+              }.`
+            : `Tổng tiền ${breakdown.totalAmount.toLocaleString("vi-VN")} đ.`,
           relatedTable: "invoices",
           relatedId: savedInvoice.id,
         });

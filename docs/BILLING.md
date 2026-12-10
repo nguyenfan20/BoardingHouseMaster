@@ -86,8 +86,32 @@ Output breakdown: `{ items: [{feeName, amount, note}], extraFeesTotal }`
 ## 5. Tổng hóa đơn
 
 ```
-totalAmount = basePrice + totalElectric + water + extraFeesTotal
+totalAmount = basePrice + totalElectric + water + otherFeesTotal + extraFeesTotal
 ```
+
+## 5b. Khoản trừ cho tenant + trừ tiếp kỳ sau (2026-12-10)
+
+"Khoản trừ" = tiền admin **thiếu** tenant (VD tenant ứng tiền sửa chữa, admin hoàn tiền), nhập ở
+màn Chốt tháng theo phòng + kỳ (bảng `invoice_credits`). Pure function `applyCredits` trong
+`lib/billing/credits.ts`, chạy SAU `calculateInvoice`:
+
+```
+subtotal     = totalAmount ở mục 5 (tiền phải trả trước khi trừ)
+creditsTotal = sum(invoice_credits.amount của room + kỳ)
+carryIn      = credits.carryOut của hóa đơn kỳ TRƯỚC gần nhất cùng lượt thuê (0 nếu không có)
+net          = subtotal - creditsTotal - carryIn
+totalAmount  = max(net, 0)        // số tenant phải trả kỳ này → invoices.total_amount
+carryOut     = max(-net, 0)       // phần trừ chưa hết → trừ tiếp vào kỳ sau
+```
+
+- `totalAmount = 0` → không có QR; hóa đơn tự ghi `status = 'paid'` ("không cần thu", `paid_at` =
+  lúc tạo) để không lọt vào "còn nợ"; vẫn tạo lại được (không có tiền nào đã thu).
+- Breakdown thêm `credits: { items, creditsTotal, carryIn, subtotal, net, carryOut }` (chỉ có khi
+  `creditsTotal > 0` hoặc `carryIn > 0`).
+- Quyết toán trả phòng (§ 9): `finalPeriodTotal = totalAmount - carryOut` (có thể âm) — phần trừ còn
+  dư được cộng vào tiền hoàn cọc, không mất.
+- Tạo lại hóa đơn một kỳ cũ KHÔNG tự cập nhật `carryIn` của các kỳ sau đã tạo — tạo lại cả các kỳ sau
+  nếu cần (chấp nhận được: hiếm, admin thấy rõ dòng "Trừ tiếp từ kỳ trước" trên hóa đơn).
 
 ## 6. Cấu trúc `invoices.breakdown` (JSON lưu trong DB)
 
@@ -197,6 +221,7 @@ File `lib/billing/__tests__/`:
 - `generate-invoice.test.ts`: tổng hợp đầy đủ, có/không extra_fees pending bị loại, upsert khi đã có invoice unpaid, chặn khi invoice đã paid.
 - `billing-cycle.test.ts`: kẹp `billing_day`, kỳ trước/sau ngày chốt, lùi qua mốc năm, `vietnamToday` (00:00–07:00 giờ VN, qua năm), `isInvoiceOverdue`.
 - `meter-reading.test.ts`: chỉ số cũ lấy từ kỳ trước gần nhất, validate chỉ số, `isConsumptionSpike`.
+- `credits.test.ts`: trừ một phần, trừ hết + chuyển kỳ sau, nhận phần chuyển từ kỳ trước, không có khoản trừ.
 - `settlement.test.ts`: kỳ quyết toán / kỳ đầu lượt thuê, hoàn cọc, còn nợ, trừ hóa đơn chưa thu.
 - `build-invoice-input.test.ts`: chọn phụ phí (cùng kỳ / chuyển kỳ / đã thanh toán), thiếu chỉ số điện/nước, 1 và 2 đồng hồ, các kiểu tính nước.
 
@@ -212,9 +237,12 @@ firstMonthForMoveIn(billingDay, moveInDate, previousEndMonth?) =
   max(kỳ sau billingMonthFor(billingDay, moveInDate), kỳ sau previousEndMonth)
 
 calculateSettlement({ finalPeriod: InvoiceBreakdown, handoverItems, unpaidInvoices, depositAmount }):
+  // finalPeriod.totalAmount đã trừ khoản trừ + phần chuyển từ kỳ trước (§ 5b); phần trừ còn dư
+  // (finalPeriod.credits.carryOut) được trừ tiếp vào đây:
+  finalPeriodTotal = finalPeriod.totalAmount - finalPeriod.credits?.carryOut   (có thể âm)
   handoverTotal  = sum(handoverItems.amount)          // tiền vệ sinh, sửa chữa, mất chìa khoá...
   unpaidTotal    = sum(unpaidInvoices.amount)         // hóa đơn cũ chưa thu, nếu admin chọn trừ vào cọc
-  totalCharges   = finalPeriod.totalAmount + handoverTotal + unpaidTotal
+  totalCharges   = finalPeriodTotal + handoverTotal + unpaidTotal
   balance        = depositAmount - totalCharges
   refundAmount   = max(balance, 0)                    // hoàn lại cho tenant
   owedAmount     = max(-balance, 0)                   // tenant còn phải trả → invoices.total_amount, có QR

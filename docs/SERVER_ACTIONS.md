@@ -99,6 +99,12 @@ xem RLS.md § Lưu ý triển khai).
   logic + thông báo tenant như tạo từng phòng); một phòng lỗi không chặn phòng khác; trả về
   `{ created, failed }`.
 
+- `addInvoiceCredit(roomId, month, name, amount)` / `deleteInvoiceCredit(creditId)` — khoản admin thiếu
+  tenant cho phòng + kỳ (`invoice_credits`, docs/BILLING.md § 5b). Từ chối khi hóa đơn kỳ đó đã thu tiền
+  (paid, total > 0); kỳ đã có hóa đơn chưa thu/0 đ → trả `needsRegenerate` để admin tạo lại hóa đơn.
+  `generateInvoiceForRoom`, cron và `settleTenancy` đọc khoản trừ + `carryIn` (`lib/invoice-credits.ts`) rồi
+  `applyCredits`; tổng 0 đ → không QR, `status = 'paid'` ("không cần thu").
+
 ## Tenant — Meter input (`app/(tenant)/meter-input/actions.ts`)
 - `submitTenantReadings({ single?, indoor?, outdoor?, water? })` — mỗi field là `{ oldIndex, newIndex }`.
   Chỉ chạy nếu `billing_config.allow_tenant_meter_input = true` cho phòng của user hiện tại.

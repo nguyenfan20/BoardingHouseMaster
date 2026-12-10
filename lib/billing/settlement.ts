@@ -1,7 +1,7 @@
 // Quyết toán khi trả phòng + kỳ đầu/cuối của lượt thuê — docs/BILLING.md § 9.
 // Pure function, có unit test. Không đọc DB, không tạo hóa đơn (việc đó ở Server Action).
 import { billingMonthFor } from "./billing-cycle";
-import type { InvoiceBreakdown } from "./types";
+import type { InvoiceBreakdownWithCredits } from "./credits";
 
 /** "YYYY-MM-01" + n tháng. */
 export function addMonths(month: string, n: number): string {
@@ -62,7 +62,7 @@ export interface SettlementBreakdown {
 }
 
 export function calculateSettlement(input: {
-  finalPeriod: InvoiceBreakdown;
+  finalPeriod: InvoiceBreakdownWithCredits;
   handoverItems: HandoverItem[];
   unpaidInvoices: SettlementUnpaidInvoice[];
   depositAmount: number;
@@ -73,7 +73,8 @@ export function calculateSettlement(input: {
   const handoverItems = input.handoverItems.filter((i) => i.name.trim() && i.amount > 0);
   const handoverTotal = handoverItems.reduce((sum, i) => sum + i.amount, 0);
   const unpaidTotal = input.unpaidInvoices.reduce((sum, i) => sum + i.amount, 0);
-  const finalPeriodTotal = input.finalPeriod.totalAmount;
+  // Đã trừ khoản trừ cho tenant; phần trừ còn dư (carryOut) trừ tiếp vào đây — có thể âm (§ 5b).
+  const finalPeriodTotal = input.finalPeriod.totalAmount - (input.finalPeriod.credits?.carryOut ?? 0);
   const totalCharges = finalPeriodTotal + handoverTotal + unpaidTotal;
   const balance = input.depositAmount - totalCharges;
   return {

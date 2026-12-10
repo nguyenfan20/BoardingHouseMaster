@@ -19,6 +19,20 @@ Format mỗi entry:
 
 ---
 
+## 2026-12-10 — Khoản trừ cho tenant (admin thiếu tenant) + trừ tiếp kỳ sau
+
+- Bảng mới `invoice_credits` (migration `0012_invoice_credits.sql`, RLS: admin ghi, tenant chỉ xem kỳ trong lượt thuê mình) — khoản admin thiếu tenant theo phòng + kỳ, VD tenant ứng tiền sửa chữa.
+- `lib/billing/credits.ts` (+ test, docs/BILLING.md § 5b): `applyCredits` chạy sau `calculateInvoice` — tổng = tiền thường − khoản trừ − phần chuyển từ kỳ trước; âm → tổng 0 đ, `carryOut` ghi trong `breakdown.credits` và hóa đơn kỳ sau cùng lượt thuê đọc làm `carryIn` (`lib/invoice-credits.ts`). Không chuyển sang lượt thuê khác.
+- Hóa đơn 0 đ: không QR, tự `status = 'paid'` + `paid_at` ("Không cần thu") để không lọt vào còn nợ/badge/quá hạn; vẫn tạo lại được. Nhãn "Không cần thu" ở danh sách hóa đơn, Chốt tháng, trang phòng, phía tenant.
+- Màn Chốt tháng: mỗi dòng có phần "Khoản trừ cho tenant" (thêm/xoá, chip gợi ý, báo phần chuyển từ kỳ trước); tiền dự tính trừ luôn, hiện "đã trừ … / còn … trừ kỳ sau". Trang phòng tab Kỳ này có cùng ô nhập cho kỳ hiện tại. Không đổi được khi hóa đơn kỳ đó đã thu tiền thật.
+- `generateInvoiceForRoom`, cron, `settleTenancy` đều áp khoản trừ. Trả phòng: phần trừ còn dư cộng vào tiền hoàn cọc (`calculateSettlement` dùng `totalAmount − carryOut`).
+- Đã chạy thử luồng thật với mock ghi dữ liệu: kỳ 12 tiền thường 2.405.000, khoản trừ 3.000.000 + chuyển từ kỳ trước 200.000 → hóa đơn 0 đ, không QR, "không cần thu", chuyển 795.000 đ sang kỳ sau. Migration chạy thử trên Postgres tạm.
+
+**Vì sao:** chủ dự án cần ghi khoản mình thiếu người thuê ngay lúc chốt tháng và trừ dần nếu lớn hơn tiền tháng đó.
+**File liên quan:** `supabase/migrations/0012_invoice_credits.sql`, `lib/billing/{credits,settlement}.ts`, `lib/billing/__tests__/credits.test.ts`, `lib/invoice-credits.ts`, `app/(admin)/closing/{actions.ts,credits-editor.tsx,closing-board.tsx,page.tsx,types.ts}`, `app/(admin)/rooms/[roomId]/{actions.ts,page.tsx,tenancy-actions.ts,settle-tenancy-dialog.tsx,generate-invoice-section.tsx}`, `app/(admin)/room-invoices/{page.tsx,[invoiceId]/page.tsx}`, `app/(tenant)/invoices/page.tsx`, `app/api/cron/auto-invoice/route.ts`, `components/invoice-card.tsx`, `types/database.ts`, `docs/{SCHEMA,RLS,BILLING,SERVER_ACTIONS}.md`.
+
+---
+
 ## 2026-12-09 — Làm tròn tiền về đồng; thông báo hóa đơn gửi theo thành viên lượt thuê
 
 - Phát hiện khi thử trả phòng Test trên production: hóa đơn quyết toán ra **4.341.622,5 đ** vì thuế 4,5% không làm tròn (lỗi có từ đầu, hóa đơn tháng cũng dính khi số không chẵn). Giờ mọi khoản tiền (điện gốc, thuế, phụ thu, nước m³) làm tròn về đồng gần nhất ngay khi tính (`lib/billing/round.ts → roundVnd`, docs/BILLING.md § 0), có test cho đúng ca thật (161.122,5 → 161.123). Hóa đơn đã tạo giữ nguyên snapshot; tạo lại thì làm tròn.
