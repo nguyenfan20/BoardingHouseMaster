@@ -30,6 +30,23 @@ export function carryOutOf(breakdown: unknown): number {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
+/**
+ * Chỉ giữ khoản trừ của đúng lượt thuê: khoản đặt cho tháng sau của người đã trả phòng không được trừ
+ * vào hóa đơn người thuê kế tiếp. `tenancy_id` null (không rõ lượt thuê) thì giữ như trước.
+ */
+export function creditsOfTenancy<T extends { tenancy_id: string | null }>(rows: readonly T[], tenancyId: string | null): T[] {
+  return rows.filter((c) => c.tenancy_id === null || c.tenancy_id === tenancyId);
+}
+
+/** Các kỳ không đổi khoản trừ được nữa: hóa đơn đã thu tiền thật, hoặc đã quyết toán trả phòng. */
+export function creditsLockedMonths(
+  invoices: readonly { month: string; status: string; kind: string; total_amount: number }[]
+): string[] {
+  return invoices
+    .filter((i) => i.kind === "settlement" || (i.status === "paid" && i.total_amount > 0))
+    .map((i) => i.month);
+}
+
 export function applyCredits(
   breakdown: InvoiceBreakdown,
   creditItems: readonly CreditItem[],

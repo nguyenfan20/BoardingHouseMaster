@@ -24,8 +24,8 @@ xem RLS.md § Lưu ý triển khai).
 - `updateTenancyDeposit(tenancyId, 1|2)` — đặt/sửa cọc cho lượt thuê đang ở (lượt thuê tạo từ dữ
   liệu cũ chưa có cọc).
 - `settleTenancy(tenancyId, { moveOutDate, readings, handoverItems, handoverNote, deductUnpaid })` —
-  "Trả phòng": lưu chỉ số cuối cho kỳ `settlementMonthFor`, tính kỳ cuối đủ tháng bằng
-  `buildInvoiceInput`/`calculateInvoice`, `calculateSettlement` (docs/BILLING.md § 9), upsert hóa đơn
+  "Trả phòng": các khoản admin tự nhập (`handoverItems`), KHÔNG tự cộng tiền phòng/điện/nước; trừ khoản trừ
+  còn lại và cọc bằng `calculateSettlement` (docs/BILLING.md § 9). `readings` không bắt buộc, chỉ lưu lại. Upsert hóa đơn
   `kind = 'settlement'` (`total_amount` = còn phải trả; QR chỉ khi > 0), gắn phụ phí, đánh dấu hóa đơn
   chưa thu đã trừ vào cọc là `paid`, đóng lượt thuê, `users.room_id = null` cho thành viên, báo tenant.
 - Ràng buộc liên quan: `createRoomInvite` cần lượt thuê đang ở; `registerWithInvite` thêm người đăng
@@ -100,7 +100,8 @@ xem RLS.md § Lưu ý triển khai).
   `{ created, failed }`.
 
 - `addInvoiceCredit(roomId, month, name, amount)` / `deleteInvoiceCredit(creditId)` — khoản admin thiếu
-  tenant cho phòng + kỳ (`invoice_credits`, docs/BILLING.md § 5b). Từ chối khi hóa đơn kỳ đó đã thu tiền
+  tenant cho phòng + kỳ admin chọn (`invoice_credits`, docs/BILLING.md § 5b). Từ chối khi kỳ không thuộc lượt thuê
+  nào, đã quyết toán, hoặc khi hóa đơn kỳ đó đã thu tiền
   (paid, total > 0); kỳ đã có hóa đơn chưa thu/0 đ → trả `needsRegenerate` để admin tạo lại hóa đơn.
   `generateInvoiceForRoom`, cron và `settleTenancy` đọc khoản trừ + `carryIn` (`lib/invoice-credits.ts`) rồi
   `applyCredits`; tổng 0 đ → không QR, `status = 'paid'` ("không cần thu").

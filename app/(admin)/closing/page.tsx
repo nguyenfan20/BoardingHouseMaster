@@ -2,8 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { billingMonthFor, vietnamToday } from "@/lib/billing/billing-cycle";
 import { previousNewIndex } from "@/lib/billing/meter-reading";
 import { selectEligibleExtraFees, toExtraFeeItems } from "@/lib/billing/build-invoice-input";
-import { carryOutOf } from "@/lib/billing/credits";
-import { formatMonthLabel } from "@/lib/utils";
+import { carryOutOf, creditsLockedMonths, creditsOfTenancy } from "@/lib/billing/credits";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NoRoomsIllustration } from "@/components/illustrations";
 import { PageHeader } from "@/components/ui/page-header";
@@ -45,14 +44,14 @@ export default async function ClosingPage() {
     supabase.from("meter_readings").select("room_id, month, meter_type, old_index, new_index").gte("month", since),
     supabase.from("water_readings").select("room_id, month, old_index, new_index").gte("month", since),
     // breakdown để đọc credits.carryOut (phần trừ chuyển kỳ sau, docs/BILLING.md § 5b).
-    supabase.from("invoices").select("id, room_id, month, status, total_amount, tenancy_id, breakdown"),
+    supabase.from("invoices").select("id, room_id, month, status, kind, total_amount, tenancy_id, breakdown"),
     supabase
       .from("extra_fees")
       .select("id, room_id, fee_name, amount, note, status, month, invoice_id")
       .eq("status", "approved"),
     // Chỉ chốt phòng đang có lượt thuê (docs/SCHEMA.md Quyết định #14).
     supabase.from("tenancies").select("id, room_id, start_month").is("end_month", null),
-    supabase.from("invoice_credits").select("id, room_id, month, name, amount").gte("month", since).order("created_at"),
+    supabase.from("invoice_credits").select("id, room_id, month, name, amount, tenancy_id").gte("month", since).order("created_at"),
   ]);
   const tenancyByRoom = new Map((activeTenancies ?? []).map((t) => [t.room_id, t]));
 
@@ -104,6 +103,10 @@ export default async function ClosingPage() {
       month
     );
 
+    const tenancyCredits = creditsOfTenancy((credits ?? []).filter((c) => c.room_id === room.id), tenancy.id)
+      .filter((c) => c.month >= tenancy.start_month)
+      .map((c) => ({ id: c.id, month: c.month, name: c.name, amount: Number(c.amount) }));
+
     return [
       {
         roomId: room.id,
@@ -125,14 +128,11 @@ export default async function ClosingPage() {
         previousNew,
         previousKwh,
         extraFees: toExtraFeeItems(fees, month),
-        credits: (credits ?? [])
-          .filter((c) => c.room_id === room.id && c.month === month)
-          .map((c) => ({ id: c.id, name: c.name, amount: Number(c.amount) })),
+        credits: tenancyCredits.filter((c) => c.month === month),
+        allCredits: tenancyCredits,
+        startMonth: tenancy.start_month,
         carryIn: carryOutOf(previousInvoice?.breakdown ?? null),
-        creditsLocked:
-          invoice && invoice.status === "paid" && invoice.total_amount > 0
-            ? `Hóa đơn kỳ ${formatMonthLabel(month)} đã thu tiền — không đổi khoản trừ được nữa.`
-            : null,
+        creditsLockedMonths: creditsLockedMonths(roomInvoices),
         invoice: invoice
           ? { id: invoice.id, status: invoice.status as "paid" | "unpaid", totalAmount: invoice.total_amount }
           : null,

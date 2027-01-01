@@ -304,7 +304,7 @@ còn phải trả > 0.
     - Quy trình: admin **Nhận phòng** (ngày vào, cọc 1/2 tháng, kỳ đầu) → tạo link mời (bắt buộc
       phòng đang có lượt thuê) → tenant đăng ký = thành viên lượt thuê → **Trả phòng** (quyết toán)
       → phòng trống → Nhận phòng cho người mới.
-    - Kỳ quyết toán **tính đủ tháng** tiền phòng. Lượt thuê mới phải bắt đầu SAU kỳ quyết toán của
+    - Quyết toán **không tự tính tiền** kỳ cuối (từ 2027-01-01; trước đó tính đủ tháng) — admin tự nhập. Lượt thuê mới phải bắt đầu SAU kỳ quyết toán của
       lượt trước (không 2 lượt thuê cùng một kỳ, giữ UNIQUE (room_id, month) của invoices).
     - Dữ liệu cũ (migration 0011): phòng đang có tenant → tạo 1 lượt thuê, `start_month` = kỳ chứa
       ngày đăng ký tài khoản sớm nhất của phòng (theo `billing_day`, giờ VN), thành viên = tenant
@@ -321,8 +321,8 @@ Chốt tháng trước khi tạo hóa đơn; khoản trừ được đọc lại
 |---|---|---|
 | id | uuid PK | |
 | room_id | uuid FK → rooms.id on delete cascade | |
-| month | date | kỳ hóa đơn ("YYYY-MM-01") |
-| tenancy_id | uuid null FK → tenancies.id on delete set null | lượt thuê của kỳ đó |
+| month | date | kỳ được trừ, admin chọn ("YYYY-MM-01") |
+| tenancy_id | uuid null FK → tenancies.id on delete set null | lượt thuê của kỳ đó — chỉ trừ cho lượt thuê này |
 | name | text not null | VD "Tenant ứng tiền sửa ống nước" |
 | amount | numeric not null, check > 0 | số tiền trừ (đồng) |
 | created_by | uuid null FK → users.id | |

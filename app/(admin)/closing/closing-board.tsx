@@ -400,7 +400,7 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
               </div>
 
               {/* Khoản admin thiếu tenant — trừ vào hóa đơn kỳ này (docs/BILLING.md § 5b) */}
-              <details className="group lg:col-span-full" open={row.credits.length > 0 || row.carryIn > 0 ? true : undefined}>
+              <details className="group lg:col-span-full" open={row.allCredits.some((c) => c.month >= row.month) || row.carryIn > 0 ? true : undefined}>
                 <summary
                   className={cn(
                     "inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-xl text-sm font-medium text-brand-700 hover:text-brand-600",
@@ -415,9 +415,10 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
                   <CreditsEditor
                     roomId={row.roomId}
                     month={row.month}
-                    credits={row.credits}
+                    startMonth={row.startMonth}
+                    credits={row.allCredits}
                     carryIn={row.carryIn}
-                    lockedReason={row.creditsLocked}
+                    lockedMonths={row.creditsLockedMonths}
                   />
                 </div>
               </details>

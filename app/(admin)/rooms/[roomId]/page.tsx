@@ -3,11 +3,12 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import { cn, formatDateTimeLabel, formatMonthLabel } from "@/lib/utils";
 import { billingMonthFor, vietnamToday } from "@/lib/billing/billing-cycle";
+import { outstandingCredits } from "@/lib/billing/settlement";
 import { StartTenancyDialog } from "./start-tenancy-dialog";
 import { SettleTenancyDialog } from "./settle-tenancy-dialog";
 import { DepositEditor } from "./deposit-editor";
 import { CreditsEditor } from "../../closing/credits-editor";
-import { carryOutOf } from "@/lib/billing/credits";
+import { carryOutOf, creditsLockedMonths, creditsOfTenancy } from "@/lib/billing/credits";
 
 /** "2026-12-20" → "20/12/2026". */
 function formatIsoDateVn(iso: string) {
@@ -110,7 +111,7 @@ export default async function RoomDetailPage({
       .select("id, fee_name, amount, note, status, month, invoice_id")
       .eq("room_id", roomId)
       .eq("status", "approved"),
-    supabase.from("invoice_credits").select("id, month, name, amount").eq("room_id", roomId).order("created_at"),
+    supabase.from("invoice_credits").select("id, month, name, amount, tenancy_id").eq("room_id", roomId).order("created_at"),
   ]);
 
   if (!room) notFound();
@@ -167,10 +168,11 @@ export default async function RoomDetailPage({
     : [];
   const currentCarryIn =
     [...tenancyInvoiceCarries].sort((a, b) => b.month.localeCompare(a.month)).find((c) => c.month < currentMonth)?.carryOut ?? 0;
-  const currentCredits = (roomCredits ?? [])
-    .filter((c) => c.month === currentMonth)
-    .map((c) => ({ id: c.id, name: c.name, amount: Number(c.amount) }));
-  const canEditCurrentCredits = activeTenancy !== null && currentMonth >= activeTenancy.start_month;
+  const tenancyCredits = activeTenancy
+    ? creditsOfTenancy(roomCredits ?? [], activeTenancy.id)
+        .filter((c) => c.month >= activeTenancy.start_month)
+        .map((c) => ({ id: c.id, month: c.month, name: c.name, amount: Number(c.amount) }))
+    : [];
 
   return (
     <div className="space-y-6">
@@ -278,22 +280,19 @@ export default async function RoomDetailPage({
             />
           </Card>
 
-          {canEditCurrentCredits && (
+          {activeTenancy && (
             <Card as="section">
               <CardHeader
-                title={`Khoản trừ cho tenant · kỳ ${formatMonthLabel(currentMonth)}`}
-                description="Tiền quản lý thiếu người thuê (VD họ ứng tiền sửa chữa) — trừ vào hóa đơn kỳ này; trừ không hết thì tự trừ tiếp kỳ sau."
+                title="Khoản trừ cho tenant"
+                description="Tiền quản lý thiếu người thuê (VD họ ứng tiền sửa chữa) — chọn tháng được trừ; trừ không hết thì tự trừ tiếp kỳ sau."
               />
               <CreditsEditor
                 roomId={roomId}
-                month={currentMonth}
-                credits={currentCredits}
+                month={currentMonth < activeTenancy.start_month ? activeTenancy.start_month : currentMonth}
+                startMonth={activeTenancy.start_month}
+                credits={tenancyCredits}
                 carryIn={currentCarryIn}
-                lockedReason={
-                  currentInvoice && currentInvoice.status === "paid" && currentInvoice.total_amount > 0
-                    ? `Hóa đơn kỳ ${formatMonthLabel(currentMonth)} đã thu tiền — không đổi khoản trừ được nữa.`
-                    : null
-                }
+                lockedMonths={creditsLockedMonths(invoices ?? [])}
               />
             </Card>
           )}
@@ -344,17 +343,19 @@ export default async function RoomDetailPage({
                         today={todayVn}
                         moveInDate={activeTenancy.move_in_date}
                         startMonth={activeTenancy.start_month}
-                        room={{ base_price: room.base_price, num_occupants: room.num_occupants }}
-                        config={config}
                         meters={meterKeys}
                         readings={settleReadings}
                         approvedFees={approvedFees ?? []}
                         roomInvoices={(invoices ?? []).map((i) => ({ id: i.id, month: i.month, status: i.status }))}
                         tenancyUnpaid={(invoices ?? [])
-                          .filter((i) => i.tenancy_id === activeTenancy.id && i.status === "unpaid")
+                          .filter((i) => i.tenancy_id === activeTenancy.id && i.status === "unpaid" && i.kind !== "settlement")
                           .map((i) => ({ id: i.id, month: i.month, amount: i.total_amount }))}
-                        credits={(roomCredits ?? []).map((c) => ({ month: c.month, name: c.name, amount: Number(c.amount) }))}
-                        tenancyInvoiceCarries={tenancyInvoiceCarries}
+                        outstanding={outstandingCredits({
+                          tenancyId: activeTenancy.id,
+                          startMonth: activeTenancy.start_month,
+                          credits: roomCredits ?? [],
+                          roomInvoices: invoices ?? [],
+                        })}
                         depositAmount={activeTenancy.deposit_amount}
                         depositMonths={activeTenancy.deposit_months}
                       />
