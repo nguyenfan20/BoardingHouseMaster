@@ -1,6 +1,6 @@
 "use client";
 
-// Màn Chốt tháng (issue #11). Mỗi phòng một dòng (lg+) / một thẻ (mobile). Tiền dự tính tính
+// Màn Chốt tháng (issue #11). Mỗi phòng một dòng (từ 1180px) / một thẻ (hẹp hơn). Tiền dự tính tính
 // NGAY trên client bằng chính các pure function của /lib/billing (buildInvoiceInput +
 // calculateInvoice) — không có công thức tiền nào viết trong component này.
 import Link from "next/link";
@@ -246,10 +246,10 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
         </Button>
       </div>
 
-      {/* Tiêu đề cột — chỉ lg+ (mobile mỗi phòng là một thẻ) */}
+      {/* Tiêu đề cột — chỉ từ 1180px (hẹp hơn thì bảng tràn ngang, mỗi phòng là một thẻ) */}
       <div
         aria-hidden
-        className="hidden grid-cols-[minmax(8rem,1fr)_minmax(16rem,2.2fr)_5rem_8rem_7rem_7.5rem] gap-4 px-4 text-xs font-medium text-neutral-600 lg:grid"
+        className="hidden grid-cols-[minmax(8rem,1fr)_minmax(16rem,2.2fr)_5rem_8rem_7rem_7.5rem] gap-4 px-4 text-xs font-medium text-neutral-600 min-[1180px]:grid"
       >
         <span>Phòng · kỳ</span>
         <span>Chỉ số (cũ → mới)</span>
@@ -268,10 +268,10 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
           return (
             <li
               key={row.roomId}
-              className="grid gap-4 rounded-xl border border-neutral-200 bg-white p-4 lg:grid-cols-[minmax(8rem,1fr)_minmax(16rem,2.2fr)_5rem_8rem_7rem_7.5rem] lg:items-start"
+              className="grid gap-4 rounded-xl border border-neutral-200 bg-white p-4 min-[1180px]:gap-y-0 min-[1180px]:px-4 min-[1180px]:pb-1 min-[1180px]:pt-3 min-[1180px]:grid-cols-[minmax(7rem,1fr)_minmax(15rem,2.2fr)_5rem_6.5rem_6.5rem_6.5rem] min-[1180px]:items-start"
             >
               {/* Phòng + kỳ (+ trạng thái ở mobile) */}
-              <div className="flex items-start justify-between gap-2 lg:block">
+              <div className="flex items-start justify-between gap-2 min-[1180px]:block">
                 <div className="min-w-0">
                   <Link
                     href={`/rooms/${row.roomId}`}
@@ -283,7 +283,7 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
                     Kỳ {formatMonthLabel(row.month)} · chốt ngày {row.billingDay}
                   </p>
                 </div>
-                <span className="lg:hidden">
+                <span className="min-[1180px]:hidden">
                   <StatusBadge status={statusView.badge}>{statusView.label}</StatusBadge>
                 </span>
               </div>
@@ -298,11 +298,11 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
                   return (
                     <div key={key}>
                       <div className="flex items-center gap-2">
-                        <label htmlFor={`${inputId}-new`} className="w-20 shrink-0 text-xs font-medium text-neutral-600">
+                        <label htmlFor={`${inputId}-new`} className="w-16 shrink-0 text-xs font-medium text-neutral-600">
                           {METER_LABEL[key]}
                         </label>
                         {oldKnown ? (
-                          <span className="w-20 shrink-0 text-right text-sm tabular-nums text-neutral-600" title="Chỉ số cũ">
+                          <span className="w-14 shrink-0 text-right text-sm tabular-nums text-neutral-600" title="Chỉ số cũ">
                             {d.oldText === "" ? "—" : num(Number(d.oldText))}
                           </span>
                         ) : (
@@ -340,8 +340,8 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
               </div>
 
               {/* Tiêu thụ + cảnh báo */}
-              <div className="flex items-baseline justify-between lg:block lg:text-right">
-                <span className="text-xs text-neutral-600 lg:hidden">Tiêu thụ</span>
+              <div className="flex items-baseline justify-between min-[1180px]:block min-[1180px]:text-right">
+                <span className="text-xs text-neutral-600 min-[1180px]:hidden">Tiêu thụ</span>
                 <div>
                   <p className="text-sm font-semibold tabular-nums text-neutral-900">
                     {view.kwh === null ? "—" : `${num(view.kwh)} kWh`}
@@ -355,29 +355,29 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
               </div>
 
               {/* Tổng tiền */}
-              <div className="flex items-baseline justify-between lg:block lg:text-right">
-                <span className="text-xs text-neutral-600 lg:hidden">{row.invoice ? "Tổng hóa đơn" : "Tổng dự tính"}</span>
+              <div className="flex items-baseline justify-between min-[1180px]:block min-[1180px]:text-right">
+                <span className="text-xs text-neutral-600 min-[1180px]:hidden">{row.invoice ? "Tổng hóa đơn" : "Tổng dự tính"}</span>
                 <div>
                   <p className="text-sm font-semibold tabular-nums text-neutral-900">
                     {view.estimate === null ? "—" : `${num(view.estimate)} đ`}
                   </p>
                   {!row.invoice && view.estimate !== null && (
-                    <p className="hidden text-xs text-neutral-500 lg:block">dự tính</p>
+                    <p className="hidden text-xs text-neutral-500 min-[1180px]:block">dự tính</p>
                   )}
                   {view.deducted > 0 && <p className="text-xs text-brand-700">đã trừ {num(view.deducted)} đ</p>}
                   {view.carryOut > 0 && <p className="text-xs text-brand-700">còn {num(view.carryOut)} đ trừ kỳ sau</p>}
                 </div>
               </div>
 
-              {/* Trạng thái (lg) */}
-              <div className="hidden lg:block">
+              {/* Trạng thái (màn rộng) */}
+              <div className="hidden min-[1180px]:block">
                 <StatusBadge status={statusView.badge}>{statusView.label}</StatusBadge>
                 {view.dirty && <p className="mt-1 text-xs text-warning-700">Chưa lưu</p>}
               </div>
 
               {/* Thao tác */}
-              <div className="flex items-center justify-end gap-2 border-t border-neutral-100 pt-3 lg:border-0 lg:pt-0">
-                {view.dirty && <span className="mr-auto text-xs text-warning-700 lg:hidden">Chưa lưu</span>}
+              <div className="flex items-center justify-end gap-2 border-t border-neutral-100 pt-3 min-[1180px]:border-0 min-[1180px]:pt-0">
+                {view.dirty && <span className="mr-auto text-xs text-warning-700 min-[1180px]:hidden">Chưa lưu</span>}
                 {row.invoice ? (
                   <Link
                     href={`/room-invoices/${row.invoice.id}`}
@@ -400,7 +400,7 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
               </div>
 
               {/* Khoản admin thiếu tenant — trừ vào hóa đơn kỳ này (docs/BILLING.md § 5b) */}
-              <details className="group lg:col-span-full" open={row.allCredits.some((c) => c.month >= row.month) || row.carryIn > 0 ? true : undefined}>
+              <details className="group min-[1180px]:col-span-full" open={row.allCredits.some((c) => c.month >= row.month) || row.carryIn > 0 ? true : undefined}>
                 <summary
                   className={cn(
                     "inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-xl text-sm font-medium text-brand-700 hover:text-brand-600",
@@ -408,7 +408,7 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
                   )}
                 >
                   <span aria-hidden className="transition-transform duration-150 group-open:rotate-90">›</span>
-                  Khoản trừ cho tenant
+                  Khoản trừ cho người thuê
                   {row.credits.length > 0 && ` (${row.credits.length})`}
                 </summary>
                 <div className="mt-2">

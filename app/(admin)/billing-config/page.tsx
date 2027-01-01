@@ -1,84 +1,69 @@
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Card } from "@/components/ui/card";
+import { DataList } from "@/components/ui/data-list";
 import { PageHeader } from "@/components/ui/page-header";
-import { FOCUS_RING } from "@/components/ui/styles";
-import { cn } from "@/lib/utils";
 import { NoRoomsIllustration } from "@/components/illustrations";
 
 export const dynamic = "force-dynamic";
 
 const WATER_CALC_LABEL_VI: Record<string, string> = {
-  per_person: "Theo đầu người",
-  fixed: "Cố định",
-  per_m3: "Theo khối",
+  per_person: "/người",
+  fixed: " cố định",
+  per_m3: "/m³",
 };
 
+const vnd = (n: number) => `${n.toLocaleString("vi-VN")} đ`;
+
+/** Bảng so sánh cấu hình các phòng (chỉ xem); sửa ở tab Cấu hình của từng phòng. */
 export default async function AdminBillingConfigPage() {
   const supabase = await createClient();
-  const { data: rooms } = await supabase.from("rooms").select("id, name").is("deleted_at", null).order("created_at", { ascending: true });
-  const { data: configs } = await supabase.from("billing_config").select("*");
+  const [{ data: rooms }, { data: configs }] = await Promise.all([
+    supabase.from("rooms").select("id, name").is("deleted_at", null).order("created_at", { ascending: true }),
+    supabase.from("billing_config").select("*"),
+  ]);
   const configByRoomId = new Map((configs ?? []).map((c) => [c.room_id, c]));
+  const rows = (rooms ?? []).flatMap((room) => {
+    const cfg = configByRoomId.get(room.id);
+    if (!cfg) return [];
+    const fees = Array.isArray(cfg.other_fees) ? (cfg.other_fees as { amount: number }[]) : [];
+    return [{ ...room, cfg, feeCount: fees.length, feeTotal: fees.reduce((sum, f) => sum + (Number(f.amount) || 0), 0) }];
+  });
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Cấu hình tính tiền" description="Đơn giá điện/nước áp dụng riêng cho từng phòng." />
+      <PageHeader title="Cấu hình tính tiền" description="So sánh đơn giá và ngày chốt của các phòng. Bấm vào tên phòng để sửa." />
 
-      {!rooms || rooms.length === 0 ? (
+      {rows.length === 0 ? (
         <EmptyState
           illustration={<NoRoomsIllustration />}
           title="Chưa có phòng nào"
           description="Thêm phòng ở trang Phòng trọ trước, cấu hình tính tiền sẽ tự tạo mặc định theo loại phòng."
         />
       ) : (
-        <ul className="space-y-3">
-          {rooms.map((room) => {
-            const cfg = configByRoomId.get(room.id);
-            return (
-              <Card as="li" key={room.id} className="sm:p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium text-neutral-900">{room.name}</span>
-                  <Link
-                    href={`/rooms/${room.id}?tab=cau-hinh`}
-                    aria-label={`Sửa cấu hình ${room.name}`}
-                    className={cn("rounded-xl px-1 text-sm font-medium text-brand-700 hover:text-brand-600", FOCUS_RING)}
-                  >
-                    Sửa
-                  </Link>
-                </div>
-                {cfg && (
-                  <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-neutral-600 sm:grid-cols-4">
-                    <dt>Giá điện</dt>
-                    <dd className="text-neutral-900">{cfg.electricity_rate.toLocaleString("vi-VN")} đ/kWh</dd>
-                    <dt>Thuế/Phụ thu điện</dt>
-                    <dd className="text-neutral-900">
-                      {cfg.electricity_tax_percent > 0
-                        ? `Thuế ${cfg.electricity_tax_percent}%`
-                        : cfg.dual_meter_surcharge_percent > 0
-                          ? `Phụ thu ${cfg.dual_meter_surcharge_percent}%`
-                          : "Không"}
-                    </dd>
-                    <dt>Tính nước</dt>
-                    <dd className="text-neutral-900">{WATER_CALC_LABEL_VI[cfg.water_calc_type]}</dd>
-                    <dt>Chi phí khác</dt>
-                    <dd className="text-neutral-900">
-                      {Array.isArray(cfg.other_fees) && cfg.other_fees.length > 0
-                        ? `${(cfg.other_fees as { name: string; amount: number }[])
-                            .reduce((sum, f) => sum + (Number(f.amount) || 0), 0)
-                            .toLocaleString("vi-VN")} đ (${cfg.other_fees.length} mục)`
-                        : "Không"}
-                    </dd>
-                    <dt>Ngày chốt tiền</dt>
-                    <dd className="text-neutral-900">Ngày {cfg.billing_day} hằng tháng</dd>
-                    <dt>Tenant tự nhập chỉ số</dt>
-                    <dd className="text-neutral-900">{cfg.allow_tenant_meter_input ? "Có" : "Không"}</dd>
-                  </dl>
-                )}
-              </Card>
-            );
-          })}
-        </ul>
+        <DataList
+          caption="Cấu hình tính tiền các phòng"
+          rows={rows}
+          getKey={(r) => r.id}
+          rowHref={(r) => `/rooms/${r.id}?tab=cau-hinh`}
+          columns={[
+            { header: "Phòng", cell: (r) => r.name },
+            { header: "Giá điện", align: "right", cell: (r) => `${vnd(r.cfg.electricity_rate)}/kWh` },
+            {
+              header: "Thuế/Phụ thu",
+              align: "right",
+              cell: (r) =>
+                r.cfg.electricity_tax_percent > 0
+                  ? `Thuế ${r.cfg.electricity_tax_percent}%`
+                  : r.cfg.dual_meter_surcharge_percent > 0
+                    ? `Phụ thu ${r.cfg.dual_meter_surcharge_percent}%`
+                    : "—",
+            },
+            { header: "Nước", align: "right", cell: (r) => `${vnd(r.cfg.water_rate)}${WATER_CALC_LABEL_VI[r.cfg.water_calc_type]}` },
+            { header: "Chi phí khác", align: "right", cell: (r) => (r.feeCount > 0 ? `${vnd(r.feeTotal)} (${r.feeCount})` : "—") },
+            { header: "Ngày chốt", align: "right", cell: (r) => `Ngày ${r.cfg.billing_day}` },
+            { header: "Tự nhập chỉ số", cell: (r) => (r.cfg.allow_tenant_meter_input ? "Có" : "Không") },
+          ]}
+        />
       )}
     </div>
   );

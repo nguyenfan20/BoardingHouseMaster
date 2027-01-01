@@ -34,7 +34,8 @@ export async function AdminShell({
 
   return (
     <div className="min-h-screen bg-neutral-50 md:flex">
-      <aside className="hidden w-64 shrink-0 border-r border-neutral-200 bg-white p-4 md:flex md:flex-col">
+      {/* sticky + h-screen: trang dài bao nhiêu thì sidebar vẫn cao đúng một màn hình; menu dài hơn thì tự cuộn. */}
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 overflow-y-auto border-r border-neutral-200 bg-white p-4 md:flex md:flex-col">
         <div className="mb-6 px-3 text-base font-semibold text-neutral-900">86A Nguyễn Duy</div>
         <AdminNav badges={badges} />
         <div className="mt-auto space-y-1 border-t border-neutral-200 pt-4">
@@ -43,8 +44,9 @@ export async function AdminShell({
         </div>
       </aside>
 
-      <div className="flex-1">
-        <header className="flex items-center justify-between gap-3 border-b border-neutral-200 bg-white px-4 py-3 md:justify-between md:px-8">
+      <div className="min-w-0 flex-1">
+        {/* z-20: trên các lớp z-10 trong trang; drawer mobile (fixed) nằm trong header này. */}
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-neutral-200 bg-white px-4 py-3 md:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <AdminMobileMenu userName={userName ?? undefined} badges={badges} />
             <span className="truncate font-semibold text-neutral-900 md:hidden">86A Nguyễn Duy</span>

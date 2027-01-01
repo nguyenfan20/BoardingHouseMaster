@@ -36,7 +36,7 @@ export function ContactForm({ fullName, phone }: { fullName: string; phone: stri
         inputMode="tel"
         defaultValue={phone}
         placeholder="VD: 0912 345 678"
-        hint="Để trống nếu không muốn tenant thấy số của bạn."
+        hint="Để trống nếu không muốn người thuê thấy số của bạn."
         error={error ?? undefined}
       />
       <Button type="submit" isLoading={isPending}>

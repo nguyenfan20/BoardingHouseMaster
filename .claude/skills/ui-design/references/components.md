@@ -226,7 +226,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <div className="min-h-screen bg-neutral-50 md:flex">
       {/* sidebar: hidden < md, fixed column >= md. Mobile drawer is a client component
           (e.g. components/admin-sidebar.tsx) that reuses this same nav list. */}
-      <aside className="hidden w-64 shrink-0 border-r border-neutral-200 bg-white p-4 md:block">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 overflow-y-auto border-r border-neutral-200 bg-white p-4 md:block">
         <AdminNav />
       </aside>
       <div className="flex-1">

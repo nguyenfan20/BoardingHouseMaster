@@ -145,5 +145,5 @@ Chỉ số cũ của kỳ đầu lượt thuê nằm ở kỳ của người tr�
   `users`: họ tên + SĐT của admin (liên hệ chủ nhà), họ tên người cùng phòng (không SĐT/email),
   id admin để gửi thông báo. Chỉ gọi sau khi đã kiểm tra role; chỉ select đúng cột hiển thị —
   không mở rộng RLS `users` cho tenant (issue #10).
-- Client-side Supabase (`lib/supabase/client.ts`) luôn dùng `anon key`, không bao giờ dùng
+- Client-side chưa dùng Supabase trực tiếp; nếu cần thì chỉ dùng `anon key`, không bao giờ dùng
   service role key ở client.

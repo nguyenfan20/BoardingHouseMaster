@@ -268,8 +268,8 @@ export default async function RoomDetailPage({
                   </Link>
                   .
                   {config?.allow_tenant_meter_input
-                    ? " Phòng này đang cho tenant tự nhập, nên số ở đây có thể do tenant khai."
-                    : " Phòng này đang tắt quyền tự nhập của tenant."}
+                    ? " Phòng này đang cho người thuê tự nhập, nên số ở đây có thể do họ khai."
+                    : " Phòng này đang tắt quyền tự nhập của người thuê."}
                 </>
               }
             />
@@ -287,7 +287,7 @@ export default async function RoomDetailPage({
           {activeTenancy && (
             <Card as="section">
               <CardHeader
-                title="Khoản trừ cho tenant"
+                title="Khoản trừ cho người thuê"
                 description="Tiền quản lý thiếu người thuê (VD họ ứng tiền sửa chữa) — chọn tháng được trừ; trừ không hết thì tự trừ tiếp kỳ sau."
               />
               <CreditsEditor
@@ -419,7 +419,7 @@ export default async function RoomDetailPage({
             <div>
               <h2 className="text-base font-semibold text-neutral-900">Tài khoản đã đăng ký</h2>
               <p className="mt-1 text-sm text-neutral-600">
-                Tài khoản tenant đang ở phòng này (đăng ký qua link mời). Một người rời đi mà phòng vẫn còn người ở thì “Gỡ khỏi phòng”; cả phòng trả thì dùng “Trả phòng” ở trên để quyết toán cọc.
+                Tài khoản đang ở phòng này (đăng ký qua link mời). Một người rời đi mà phòng vẫn còn người ở thì “Gỡ khỏi phòng”; cả phòng trả thì dùng “Trả phòng” ở trên để quyết toán cọc.
               </p>
             </div>
 
@@ -429,7 +429,7 @@ export default async function RoomDetailPage({
               </Card>
             ) : (
               <DataList
-                caption="Tài khoản tenant của phòng"
+                caption="Tài khoản người thuê của phòng"
                 rows={accounts}
                 getKey={(acc) => acc.id}
                 columns={[
@@ -447,8 +447,8 @@ export default async function RoomDetailPage({
 
           <Card as="section">
             <CardHeader
-              title="Link đăng ký tài khoản cho tenant"
-              description="Tạo link để tenant tự đăng ký email/mật khẩu — mỗi link dùng được 1 lần và hết hạn sau 7 ngày."
+              title="Link đăng ký tài khoản cho người thuê"
+              description="Tạo link để người thuê tự đăng ký email/mật khẩu — mỗi link dùng được 1 lần và hết hạn sau 7 ngày."
             />
             <InviteManager roomId={roomId} initialInvites={invites ?? []} canInvite={activeTenancy !== null} />
           </Card>
@@ -522,8 +522,8 @@ export default async function RoomDetailPage({
               <h2 className="text-base font-semibold text-neutral-900">{room.is_active ? "Ngưng phòng" : "Phòng đang ngưng"}</h2>
               <p className="mt-1 text-sm text-neutral-600">
                 {room.is_active
-                  ? "Phòng ngưng sẽ ẩn khỏi Tổng quan, Chốt tháng và không được tạo hóa đơn tự động. Cần gỡ hết người thuê trước."
-                  : "Mở lại để phòng hiện ở Tổng quan, Chốt tháng và được tạo hóa đơn tự động."}
+                  ? "Phòng ngưng sẽ ẩn khỏi Tổng quan, Chốt tháng và không lập hóa đơn. Cần gỡ hết người thuê trước."
+                  : "Mở lại để phòng hiện ở Tổng quan, Chốt tháng."}
               </p>
             </div>
             <div className="shrink-0">

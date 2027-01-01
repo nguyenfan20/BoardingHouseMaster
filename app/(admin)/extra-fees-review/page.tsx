@@ -25,14 +25,14 @@ export default async function AdminExtraFeesReviewPage() {
     <div className="space-y-6">
       <PageHeader
         title="Duyệt phụ phí"
-        description="Phụ phí tenant tự khai báo, chờ admin duyệt trước khi tính vào hóa đơn."
+        description="Phụ phí người thuê tự khai báo, chờ bạn nhập số tiền và duyệt trước khi tính vào hóa đơn."
       />
 
       {!fees || fees.length === 0 ? (
         <EmptyState
           illustration={<NoInvitesIllustration />}
           title="Không có phụ phí chờ duyệt"
-          description="Mọi phụ phí tenant khai báo sẽ hiện ở đây cho tới khi được duyệt hoặc từ chối."
+          description="Mọi phụ phí người thuê khai báo sẽ hiện ở đây cho tới khi được duyệt hoặc từ chối."
         />
       ) : (
         <ReviewList fees={fees} roomNameById={Object.fromEntries(roomNameById)} />

@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/badge";
 import { NoInvoicesIllustration } from "@/components/illustrations";
 import { cn, formatMonthLabel } from "@/lib/utils";
+import { vietnamToday } from "@/lib/billing/billing-cycle";
 import { dueLabelFor } from "@/lib/payment";
 import { FOCUS_RING } from "@/components/ui/styles";
 import { StatCard, MiniBarChart } from "@/components/tenant-dashboard-charts";
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
 // ── helpers ──────────────────────────────────────────────────────────────────
 
 function currentMonthIso() {
-  const now = new Date();
+  const now = vietnamToday(); // server chạy UTC
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
 }
 
@@ -194,9 +195,7 @@ export default async function TenantInvoicesPage() {
         >
           <p className="text-sm text-neutral-600">Quyết toán trả phòng · kỳ {formatMonthLabel(settlementInvoice.month)}</p>
           <p className="mt-1 text-lg font-semibold text-neutral-900">
-            {settlementInfo.owedAmount > 0
-              ? `Còn phải trả thêm ${settlementInfo.owedAmount.toLocaleString("vi-VN")} đ`
-              : `Được hoàn lại ${settlementInfo.refundAmount.toLocaleString("vi-VN")} đ tiền cọc`}
+            Được hoàn lại {settlementInfo.refundAmount.toLocaleString("vi-VN")} đ tiền cọc
           </p>
           <p className="mt-1 text-sm font-medium text-brand-700">Xem chi tiết →</p>
         </Link>
@@ -328,21 +327,15 @@ export default async function TenantInvoicesPage() {
 
 function InvoiceRow({
   invoice,
-  highlight = false,
 }: {
   invoice: { id: string; month: string; total_amount: number; status: string };
-  highlight?: boolean;
 }) {
   const isPaid = invoice.status === "paid";
   return (
     <li>
       <Link
         href={`/invoices/${invoice.id}`}
-        className={`group flex items-center justify-between gap-3 rounded-xl border p-4 transition-colors duration-150 ease-out active:bg-neutral-50 ${
-          highlight
-            ? "border-warning-600/30 bg-warning-50/50 hover:border-warning-600/50"
-            : "border-neutral-200 bg-white hover:border-brand-300"
-        }`}
+        className="group flex items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-4 transition-colors duration-150 ease-out hover:border-brand-300 active:bg-neutral-50"
       >
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-neutral-900 group-hover:text-brand-700">

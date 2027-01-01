@@ -35,7 +35,11 @@ export function ReviewList({ fees, roomNameById }: { fees: ExtraFee[]; roomNameB
     setProcessingId(fee.id);
     startTransition(async () => {
       try {
-        await reviewExtraFee(fee.id, decision, numericAmount);
+        const result = await reviewExtraFee(fee.id, decision, numericAmount);
+        if (!result.success) {
+          toast({ message: result.error ?? "Có lỗi xảy ra.", tone: "error" });
+          return;
+        }
         setItems((prev) => prev.filter((f) => f.id !== fee.id));
         toast({
           message:
@@ -98,11 +102,11 @@ export function ReviewList({ fees, roomNameById }: { fees: ExtraFee[]; roomNameB
               <Button
                 type="button"
                 onClick={() => handleDecision(fee, "approved")}
-                disabled={isPending}
+                disabled={isPending || amounts[fee.id] == null}
                 isLoading={isPending && processingId === fee.id && rejecting === null}
                 className="text-xs"
               >
-                Duyệt & Lưu số tiền
+                {amounts[fee.id] == null ? "Nhập số tiền để duyệt" : "Duyệt"}
               </Button>
             </div>
           </Card>
@@ -116,7 +120,7 @@ export function ReviewList({ fees, roomNameById }: { fees: ExtraFee[]; roomNameB
           rejecting && (
             <>
               “{rejecting.fee_name}” của {roomNameById[rejecting.room_id] ?? "phòng"} (tháng{" "}
-              {formatMonthLabel(rejecting.month)}) sẽ không được tính vào hóa đơn. Tenant sẽ nhận thông báo bị
+              {formatMonthLabel(rejecting.month)}) sẽ không được tính vào hóa đơn. Người thuê sẽ nhận thông báo bị
               từ chối.
             </>
           )

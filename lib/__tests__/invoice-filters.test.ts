@@ -38,6 +38,7 @@ describe("summarizeInvoices", () => {
         { status: "paid", total_amount: 100 },
         { status: "unpaid", total_amount: 250 },
         { status: "unpaid", total_amount: 50 },
+        { status: "unpaid", total_amount: 0 },
       ])
     ).toEqual({ paidAmount: 100, paidCount: 1, unpaidAmount: 300, unpaidCount: 2 });
   });

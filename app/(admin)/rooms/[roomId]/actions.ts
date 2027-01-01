@@ -271,24 +271,9 @@ export async function generateInvoiceForRoom(roomId: string, month: string): Pro
     }
   }
 
-  revalidatePath(`/rooms/${roomId}`);
-  revalidatePath("/invoices");
+  for (const path of [`/rooms/${roomId}`, "/rooms", "/dashboard", "/closing", "/room-invoices", "/invoices"]) revalidatePath(path);
   return { success: true, totalAmount: breakdown.totalAmount };
 }
 
 // markInvoicePaid / undoInvoicePaid: chuyển sang app/(admin)/room-invoices/actions.ts (issue #12)
 // để danh sách hóa đơn, chi tiết hóa đơn và trang phòng dùng chung.
-
-export async function listRoomInvites(roomId: string) {
-  await requireAdmin();
-  const supabase = await createClient();
-
-  const { data, error } = await supabase
-    .from("room_invites")
-    .select("*")
-    .eq("room_id", roomId)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-
-  return data;
-}

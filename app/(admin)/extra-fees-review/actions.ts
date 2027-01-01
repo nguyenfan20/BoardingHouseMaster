@@ -9,8 +9,12 @@ export async function reviewExtraFee(
   feeId: string,
   decision: "approved" | "rejected",
   amount?: number
-) {
+): Promise<{ success: boolean; error?: string }> {
   const { user } = await requireAdmin();
+  // Duyệt mà không có số tiền thì calculateInvoice bỏ qua phụ phí → mất khoản thu mà không ai biết.
+  if (decision === "approved" && (amount == null || !Number.isFinite(amount) || amount < 0)) {
+    return { success: false, error: "Nhập số tiền trước khi duyệt." };
+  }
   const supabase = await createClient();
 
   const updateData: {
@@ -24,7 +28,7 @@ export async function reviewExtraFee(
     reviewed_at: new Date().toISOString(),
   };
 
-  if (decision === "approved" && amount != null && !isNaN(amount) && amount >= 0) {
+  if (decision === "approved") {
     updateData.amount = amount;
   }
 
@@ -35,7 +39,7 @@ export async function reviewExtraFee(
     .in("status", ["pending", "declared"])
     .select()
     .single();
-  if (error || !fee) throw error ?? new Error("Không thể cập nhật phụ phí.");
+  if (error || !fee) return { success: false, error: "Không thể cập nhật phụ phí. Tải lại trang rồi thử lại." };
 
   if (fee.created_by) {
     await createNotification({
@@ -48,4 +52,6 @@ export async function reviewExtraFee(
   }
 
   revalidatePath("/extra-fees-review");
+  revalidatePath("/closing");
+  return { success: true };
 }

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  autoInvoiceMonths,
   billingCycleDate,
   billingMonthFor,
   invoiceDueDate,
   isInvoiceOverdue,
+  missedBillingMonth,
   normalizeBillingDay,
   vietnamToday,
 } from "../billing-cycle";
@@ -125,5 +127,37 @@ describe("invoiceDueDate", () => {
     const inv = { month: "2026-11-01", status: "unpaid" };
     expect(isInvoiceOverdue(inv, 10, new Date(2026, 11, 9))).toBe(false);
     expect(isInvoiceOverdue(inv, 10, invoiceDueDate("2026-11-01", 10))).toBe(true);
+  });
+});
+
+describe("missedBillingMonth", () => {
+  const today = new Date(2027, 0, 1);
+  const none = () => false;
+  it("báo kỳ liền trước khi chưa có hóa đơn, kể cả qua năm", () => {
+    expect(missedBillingMonth({ billingDay: 1, startMonth: "2026-08-01", hasInvoice: none }, today)).toBe("2026-12-01");
+    expect(missedBillingMonth({ billingDay: 20, startMonth: "2026-08-01", hasInvoice: none }, today)).toBe("2026-11-01");
+  });
+  it("không báo khi đã có hóa đơn hoặc kỳ đó trước lượt thuê", () => {
+    expect(missedBillingMonth({ billingDay: 1, startMonth: "2026-08-01", hasInvoice: (m) => m === "2026-12-01" }, today)).toBeNull();
+    expect(missedBillingMonth({ billingDay: 1, startMonth: "2027-01-01", hasInvoice: none }, today)).toBeNull();
+  });
+});
+
+describe("autoInvoiceMonths", () => {
+  it("lấy cả kỳ bị sót và kỳ đang chốt, cũ trước", () => {
+    expect(autoInvoiceMonths({ billingDay: 1, startMonth: "2026-08-01", hasInvoice: () => false }, new Date(2027, 0, 1))).toEqual([
+      "2026-12-01",
+      "2027-01-01",
+    ]);
+  });
+  it("sang tháng mới nhưng chưa tới ngày chốt vẫn lập kỳ tháng trước", () => {
+    expect(
+      autoInvoiceMonths({ billingDay: 15, startMonth: "2026-08-01", hasInvoice: (m) => m === "2026-11-01" }, new Date(2027, 0, 3))
+    ).toEqual(["2026-12-01"]);
+  });
+  it("chưa tới kỳ đầu hoặc đã đủ hóa đơn thì không có kỳ nào", () => {
+    const today = new Date(2027, 0, 1);
+    expect(autoInvoiceMonths({ billingDay: 1, startMonth: "2027-02-01", hasInvoice: () => false }, today)).toEqual([]);
+    expect(autoInvoiceMonths({ billingDay: 1, startMonth: "2026-08-01", hasInvoice: () => true }, today)).toEqual([]);
   });
 });

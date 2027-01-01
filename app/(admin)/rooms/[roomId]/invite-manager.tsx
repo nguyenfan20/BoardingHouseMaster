@@ -5,8 +5,6 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
-import { EmptyState } from "@/components/ui/empty-state";
-import { NoInvitesIllustration } from "@/components/illustrations";
 import { getInviteStatus } from "@/lib/invites";
 import type { Database } from "@/types/database";
 import { createRoomInvite, revokeRoomInvite } from "./actions";
@@ -67,7 +65,7 @@ export function InviteManager({
         setInvites((prev) =>
           prev.map((inv) => (inv.id === inviteId ? { ...inv, revoked_at: new Date().toISOString() } : inv))
         );
-        toast({ message: "Đã thu hồi link. Tenant không dùng link này để đăng ký được nữa." });
+        toast({ message: "Đã thu hồi link. Người thuê không dùng link này để đăng ký được nữa." });
       } catch {
         toast({ message: "Không thu hồi được link. Vui lòng thử lại.", tone: "error" });
       } finally {
@@ -102,11 +100,7 @@ export function InviteManager({
       )}
 
       {invites.length === 0 ? (
-        <EmptyState
-          illustration={<NoInvitesIllustration />}
-          title="Chưa có link nào"
-          description="Tạo link đầu tiên để tenant tự đăng ký tài khoản cho phòng này."
-        />
+        <p className="text-sm text-neutral-600">Chưa có link nào.</p>
       ) : (
         <ul className="space-y-2">
           {invites.map((invite) => {
