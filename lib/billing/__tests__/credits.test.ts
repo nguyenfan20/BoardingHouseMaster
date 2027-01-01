@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCredits, carryOutOf } from "../credits";
-import { calculateSettlement } from "../settlement";
+import { applyCredits, carryOutOf, creditsLockedMonths, creditsOfTenancy } from "../credits";
 import type { InvoiceBreakdown } from "../types";
 
 const base = (totalAmount: number) => ({ totalAmount }) as InvoiceBreakdown;
@@ -51,18 +50,16 @@ describe("carryOutOf", () => {
   });
 });
 
-describe("quyết toán với phần trừ còn dư", () => {
-  it("phần trừ chưa hết được cộng vào tiền hoàn cọc", () => {
-    const finalPeriod = applyCredits(base(1000000), [{ name: "A", amount: 1300000 }], 0); // dư 300.000
-    const s = calculateSettlement({
-      finalPeriod,
-      handoverItems: [],
-      unpaidInvoices: [],
-      depositAmount: 2000000,
-      depositMonths: 1,
-      moveOutDate: "2026-12-20",
-    });
-    expect(s.finalPeriodTotal).toBe(-300000);
-    expect(s.refundAmount).toBe(2300000);
+describe("creditsOfTenancy / creditsLockedMonths", () => {
+  it("khoản của lượt thuê khác không trừ cho người thuê sau", () => {
+    const rows = [{ tenancy_id: "a" }, { tenancy_id: "b" }, { tenancy_id: null }];
+    expect(creditsOfTenancy(rows, "b")).toEqual([{ tenancy_id: "b" }, { tenancy_id: null }]);
+  });
+
+  it("khoá kỳ đã thu tiền thật hoặc đã quyết toán; hóa đơn 0 đ và chưa thu thì không", () => {
+    const inv = (month: string, status: string, total_amount: number, kind = "monthly") => ({ month, status, total_amount, kind });
+    expect(
+      creditsLockedMonths([inv("m1", "paid", 5), inv("m2", "paid", 0), inv("m3", "unpaid", 5), inv("m4", "unpaid", 0, "settlement")])
+    ).toEqual(["m1", "m4"]);
   });
 });

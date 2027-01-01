@@ -29,9 +29,13 @@ export interface ClosingRow {
   extraFees: ExtraFeeItem[];
   /** Khoản trừ cho tenant của kỳ này (docs/BILLING.md § 5b). */
   credits: { id: string; name: string; amount: number }[];
+  /** Khoản trừ mọi kỳ của lượt thuê đang ở — cho ô nhập khoản trừ có chọn tháng. */
+  allCredits: { id: string; month: string; name: string; amount: number }[];
+  /** Kỳ đầu lượt thuê — không chọn tháng khoản trừ trước kỳ này. */
+  startMonth: string;
   /** Phần trừ chuyển từ hóa đơn kỳ trước cùng lượt thuê. */
   carryIn: number;
-  /** Có giá trị = hóa đơn kỳ này đã thu tiền, không đổi khoản trừ được. */
-  creditsLocked: string | null;
+  /** Các kỳ đã thu tiền / đã quyết toán — không đổi khoản trừ được. */
+  creditsLockedMonths: string[];
   invoice: { id: string; status: "paid" | "unpaid"; totalAmount: number } | null;
 }

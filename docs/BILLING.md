@@ -108,8 +108,11 @@ carryOut     = max(-net, 0)       // phần trừ chưa hết → trừ tiếp v
   lúc tạo) để không lọt vào "còn nợ"; vẫn tạo lại được (không có tiền nào đã thu).
 - Breakdown thêm `credits: { items, creditsTotal, carryIn, subtotal, net, carryOut }` (chỉ có khi
   `creditsTotal > 0` hoặc `carryIn > 0`).
-- Quyết toán trả phòng (§ 9): `finalPeriodTotal = totalAmount - carryOut` (có thể âm) — phần trừ còn
-  dư được cộng vào tiền hoàn cọc, không mất.
+- Admin **chọn tháng** được trừ (2027-01-01): từ kỳ đầu lượt thuê trở đi, kể cả tháng chưa tới; không chọn
+  được kỳ đã thu tiền hoặc đã quyết toán (`creditsLockedMonths`).
+- Chỉ trừ khoản của đúng lượt thuê (`creditsOfTenancy`): khoản đặt cho tháng sau của người đã trả phòng
+  không rơi sang người thuê kế tiếp.
+- Quyết toán trả phòng (§ 9): khoản trừ chưa dùng + phần còn dư được cộng vào tiền hoàn cọc, không mất.
 - Tạo lại hóa đơn một kỳ cũ KHÔNG tự cập nhật `carryIn` của các kỳ sau đã tạo — tạo lại cả các kỳ sau
   nếu cần (chấp nhận được: hiếm, admin thấy rõ dòng "Trừ tiếp từ kỳ trước" trên hóa đơn).
 
@@ -222,7 +225,7 @@ File `lib/billing/__tests__/`:
 - `billing-cycle.test.ts`: kẹp `billing_day`, kỳ trước/sau ngày chốt, lùi qua mốc năm, `vietnamToday` (00:00–07:00 giờ VN, qua năm), `isInvoiceOverdue`.
 - `meter-reading.test.ts`: chỉ số cũ lấy từ kỳ trước gần nhất, validate chỉ số, `isConsumptionSpike`.
 - `credits.test.ts`: trừ một phần, trừ hết + chuyển kỳ sau, nhận phần chuyển từ kỳ trước, không có khoản trừ.
-- `settlement.test.ts`: kỳ quyết toán / kỳ đầu lượt thuê, hoàn cọc, còn nợ, trừ hóa đơn chưa thu.
+- `settlement.test.ts`: kỳ quyết toán / kỳ đầu lượt thuê, không đè hóa đơn đã có, khoản trừ còn lại, hoàn cọc, còn nợ, trừ hóa đơn chưa thu.
 - `build-invoice-input.test.ts`: chọn phụ phí (cùng kỳ / chuyển kỳ / đã thanh toán), thiếu chỉ số điện/nước, 1 và 2 đồng hồ, các kiểu tính nước.
 
 ## 9. Quyết toán khi trả phòng (hóa đơn `kind = 'settlement'`)
@@ -236,25 +239,33 @@ settlementMonthFor(billingDay, moveOutDate) = kỳ ngay SAU billingMonthFor(bill
 firstMonthForMoveIn(billingDay, moveInDate, previousEndMonth?) =
   max(kỳ sau billingMonthFor(billingDay, moveInDate), kỳ sau previousEndMonth)
 
-calculateSettlement({ finalPeriod: InvoiceBreakdown, handoverItems, unpaidInvoices, depositAmount }):
-  // finalPeriod.totalAmount đã trừ khoản trừ + phần chuyển từ kỳ trước (§ 5b); phần trừ còn dư
-  // (finalPeriod.credits.carryOut) được trừ tiếp vào đây:
-  finalPeriodTotal = finalPeriod.totalAmount - finalPeriod.credits?.carryOut   (có thể âm)
-  handoverTotal  = sum(handoverItems.amount)          // tiền vệ sinh, sửa chữa, mất chìa khoá...
+settlementSlot(billingDay, moveOutDate, startMonth, invoiceMonths) =
+  max(settlementMonthFor(...), startMonth, kỳ sau mỗi hóa đơn đã có)   // không đè hóa đơn tháng đã lập
+
+outstandingCredits({ tenancyId, startMonth, credits, roomInvoices }) -> { items, carryIn }
+  items   = khoản trừ (§ 5b) của lượt thuê, ở các kỳ CHƯA có hóa đơn (kể cả tháng sau ngày trả phòng)
+  carryIn = credits.carryOut của hóa đơn gần nhất trong lượt thuê
+
+calculateSettlement({ handoverItems, credits, carryIn, unpaidInvoices, depositAmount }):
+  handoverTotal  = sum(handoverItems.amount)          // các khoản ADMIN TỰ NHẬP: tiền phòng, điện, vệ sinh...
   unpaidTotal    = sum(unpaidInvoices.amount)         // hóa đơn cũ chưa thu, nếu admin chọn trừ vào cọc
-  totalCharges   = finalPeriodTotal + handoverTotal + unpaidTotal
-  balance        = depositAmount - totalCharges
+  creditsTotal   = sum(credits.amount) + carryIn      // admin còn thiếu tenant
+  totalCharges   = handoverTotal + unpaidTotal
+  balance        = depositAmount + creditsTotal - totalCharges
   refundAmount   = max(balance, 0)                    // hoàn lại cho tenant
   owedAmount     = max(-balance, 0)                   // tenant còn phải trả → invoices.total_amount, có QR
 ```
 
-- `finalPeriod` tính bằng đúng `buildInvoiceInput` + `calculateInvoice` (mục 7) với chỉ số cuối
-  nhập lúc trả phòng: **tiền phòng tính đủ tháng**, điện/nước theo chỉ số cuối, chi phí cố định,
-  phụ phí đã duyệt chưa vào hóa đơn nào.
+- **Không tự cộng kỳ cuối** (2027-01-01): tiền phòng, điện, nước, chi phí cố định của tháng trả phòng KHÔNG
+  tự tính; admin nhập khoản nào thì thu khoản đó. Chỉ số cuối không bắt buộc, chỉ lưu làm chỉ số đầu cho
+  người thuê sau.
+- Phụ phí đã duyệt chưa vào hóa đơn nào: hộp thoại gợi ý để admin bấm thêm, không tự cộng. Dù có thêm hay
+  không, phụ phí được gắn vào hóa đơn quyết toán để không rơi sang hóa đơn người thuê sau.
 - Hóa đơn cũ chưa thu được trừ vào cọc → đánh dấu `paid` (`paid_at` = lúc quyết toán) và ghi id vào
   `breakdown.settlement.unpaidInvoices`.
-- `breakdown` = breakdown kỳ cuối + `settlement: { depositAmount, depositMonths, moveOutDate,
-  handoverItems, handoverTotal, unpaidInvoices, unpaidTotal, finalPeriodTotal, totalCharges,
-  refundAmount, owedAmount, handoverNote }`.
+- `breakdown` = `{ settlement: { depositAmount, depositMonths, moveOutDate, handoverItems, handoverTotal,
+  unpaidInvoices, unpaidTotal, creditItems, creditsTotal, totalCharges, refundAmount, owedAmount,
+  handoverNote } }` — không có `electricity`/`water`/`basePrice`. Quyết toán cũ (trước 2027-01-01) có thêm
+  breakdown kỳ cuối + `finalPeriodTotal`; `InvoiceCard` vẫn hiện đúng cả hai dạng.
 - Doanh thu trên dashboard cộng `total_amount` → kỳ quyết toán chỉ tính phần còn phải trả thêm
   (phần trừ vào cọc không cộng lại), chấp nhận được vì cọc là tiền đã thu từ trước.

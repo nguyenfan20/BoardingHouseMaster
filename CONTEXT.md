@@ -19,6 +19,19 @@ Format mỗi entry:
 
 ---
 
+## 2027-01-01 — Khoản trừ chọn được tháng; quyết toán không tự cộng kỳ cuối
+
+- Ô "Khoản trừ cho tenant" (trang phòng + Chốt tháng) có chọn tháng được trừ, kể cả tháng chưa tới; kỳ đang chốt đã thu tiền thì chọn sẵn kỳ kế tiếp. Danh sách ghi rõ từng khoản trừ vào kỳ nào.
+- "Trả phòng": bỏ phần tự tính kỳ cuối (tiền phòng đủ tháng, điện, nước, chi phí cố định). Admin tự nhập các khoản (có nút nhanh Tiền phòng/Tiền điện/Tiền nước…). Chỉ số cuối không bắt buộc, chỉ lưu cho người thuê sau. Phụ phí chưa thu chỉ gợi ý để bấm thêm.
+- Khoản trừ chưa dùng của lượt thuê (kể cả đặt cho tháng sau) tự cộng vào tiền hoàn lúc quyết toán; khoản của người cũ không trừ sang người thuê sau.
+- Hóa đơn quyết toán không đè lên hóa đơn tháng đã lập: kỳ trùng thì lưu ở kỳ sau. Breakdown quyết toán mới chỉ có `settlement`; hóa đơn cũ vẫn hiện như trước.
+- Còn hạn chế: người thuê mới vẫn phải bắt đầu SAU kỳ quyết toán (UNIQUE (room_id, month)).
+
+**Vì sao:** chủ dự án muốn tự quyết số tiền thu khi trả phòng, và đặt khoản trừ cho tháng bất kỳ.
+**File liên quan:** `lib/billing/{settlement,credits}.ts` (+ test), `lib/invoice-credits.ts`, `app/(admin)/closing/{actions.ts,credits-editor.tsx,closing-board.tsx,page.tsx,types.ts}`, `app/(admin)/rooms/[roomId]/{tenancy-actions.ts,settle-tenancy-dialog.tsx,page.tsx}`, `app/(admin)/dashboard/page.tsx`, `components/invoice-card.tsx`, `docs/{BILLING,SCHEMA,SERVER_ACTIONS}.md`.
+
+---
+
 ## 2026-12-10 — Khoản trừ cho tenant (admin thiếu tenant) + trừ tiếp kỳ sau
 
 - Bảng mới `invoice_credits` (migration `0012_invoice_credits.sql`, RLS: admin ghi, tenant chỉ xem kỳ trong lượt thuê mình) — khoản admin thiếu tenant theo phòng + kỳ, VD tenant ứng tiền sửa chữa.

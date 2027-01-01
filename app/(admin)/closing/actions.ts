@@ -120,10 +120,13 @@ async function creditsLockedReason(
 ): Promise<{ locked: string | null; invoiceExists: boolean }> {
   const { data: invoice } = await supabase
     .from("invoices")
-    .select("status, total_amount")
+    .select("status, total_amount, kind")
     .eq("room_id", roomId)
     .eq("month", month)
     .maybeSingle();
+  if (invoice?.kind === "settlement") {
+    return { locked: `Kỳ ${formatMonthLabel(month)} đã quyết toán trả phòng — không đổi khoản trừ được nữa.`, invoiceExists: true };
+  }
   if (invoice?.status === "paid" && invoice.total_amount > 0) {
     return { locked: `Hóa đơn kỳ ${formatMonthLabel(month)} đã thu tiền — không đổi khoản trừ được nữa.`, invoiceExists: true };
   }
@@ -135,7 +138,7 @@ export interface CreditActionResult extends ClosingActionResult {
   needsRegenerate?: boolean;
 }
 
-/** Thêm khoản admin thiếu tenant, trừ vào hóa đơn kỳ `month` (docs/BILLING.md § 5b). */
+/** Thêm khoản admin thiếu tenant, trừ vào hóa đơn kỳ `month` (admin chọn tháng) (docs/BILLING.md § 5b). */
 export async function addInvoiceCredit(
   roomId: string,
   month: string,
@@ -151,11 +154,12 @@ export async function addInvoiceCredit(
   const { locked, invoiceExists } = await creditsLockedReason(supabase, roomId, month);
   if (locked) return { success: false, error: locked };
   const tenancy = await getTenancyForMonth(supabase, roomId, month);
+  if (!tenancy) return { success: false, error: `Kỳ ${formatMonthLabel(month)} không thuộc lượt thuê nào — chọn tháng khác.` };
 
   const { error } = await supabase.from("invoice_credits").insert({
     room_id: roomId,
     month,
-    tenancy_id: tenancy?.id ?? null,
+    tenancy_id: tenancy.id,
     name: name.trim(),
     amount: Math.round(amount),
     created_by: user.id,

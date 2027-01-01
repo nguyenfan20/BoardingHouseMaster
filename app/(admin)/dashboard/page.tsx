@@ -103,7 +103,8 @@ export default async function AdminDashboardPage() {
   const kwhByMonth = new Map<string, number>();
   for (const inv of chartInvoices) {
     revenueByMonth.set(inv.month, (revenueByMonth.get(inv.month) ?? 0) + inv.total_amount);
-    const kwh = (inv.breakdown as unknown as InvoiceBreakdown).electricity.consumedKwh;
+    // Hóa đơn quyết toán không có phần điện (docs/BILLING.md § 9).
+    const kwh = (inv.breakdown as unknown as Partial<InvoiceBreakdown>).electricity?.consumedKwh ?? 0;
     kwhByMonth.set(inv.month, (kwhByMonth.get(inv.month) ?? 0) + kwh);
   }
   const latestInvoices = chartInvoices.filter((inv) => inv.month === latestMonth);
