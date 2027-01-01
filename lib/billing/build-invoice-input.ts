@@ -42,11 +42,12 @@ export interface RoomInvoiceLike {
   id: string;
   month: string;
   status: string;
+  kind: string;
 }
 
 /**
  * Phụ phí đã duyệt được đưa vào hóa đơn kỳ `month`:
- * 1. Bỏ fee đã nằm trong hóa đơn ĐÃ THANH TOÁN.
+ * 1. Bỏ fee đã nằm trong hóa đơn ĐÃ THANH TOÁN hoặc hóa đơn quyết toán.
  * 2. Fee của chính kỳ này → lấy.
  * 3. Fee kỳ trước → chỉ lấy (chuyển kỳ) nếu chưa gắn hóa đơn nào hoặc hóa đơn tháng đó đã thanh toán.
  */
@@ -56,11 +57,13 @@ export function selectEligibleExtraFees<T extends ApprovedFeeLike>(
   month: string
 ): T[] {
   const paid = roomInvoices.filter((inv) => inv.status === "paid");
-  const paidInvoiceIds = new Set(paid.map((inv) => inv.id));
-  const paidMonths = new Set(paid.map((inv) => inv.month));
+  const closedInvoiceIds = new Set(
+    roomInvoices.filter((inv) => inv.status === "paid" || inv.kind === "settlement").map((inv) => inv.id)
+  );
+  const paidMonths = new Set(paid.filter((inv) => inv.kind === "monthly").map((inv) => inv.month));
   return approvedFees.filter((fee) => {
     if (fee.status !== "approved") return false;
-    if (fee.invoice_id && paidInvoiceIds.has(fee.invoice_id)) return false;
+    if (fee.invoice_id && closedInvoiceIds.has(fee.invoice_id)) return false;
     if (fee.month === month) return true;
     if (fee.month < month) return !fee.invoice_id || paidMonths.has(fee.month);
     return false;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isConsumptionSpike, previousNewIndex, validateMeterReading } from "../meter-reading";
+import { handoverRows, isConsumptionSpike, previousNewIndex, validateMeterReading } from "../meter-reading";
 
 describe("previousNewIndex", () => {
   const rows = [
@@ -46,5 +46,17 @@ describe("isConsumptionSpike", () => {
   it("không có kỳ trước hoặc kỳ trước = 0 → không cảnh báo", () => {
     expect(isConsumptionSpike(100, null)).toBe(false);
     expect(isConsumptionSpike(100, 0)).toBe(false);
+  });
+});
+
+describe("handoverRows", () => {
+  it("người thuê sau bắt đầu từ chỉ số lúc trả phòng, không phải chỉ số chốt tháng trước đó", () => {
+    const tenancies = [
+      { end_month: "2026-12-01", move_out_readings: { single: 200 } },
+      { end_month: null, move_out_readings: null },
+    ];
+    const rows = [{ month: "2026-12-01", new_index: 180 }, ...handoverRows(tenancies, "single")];
+    expect(previousNewIndex(rows, "2027-01-01")).toBe(200);
+    expect(handoverRows(tenancies, "water")).toEqual([]);
   });
 });

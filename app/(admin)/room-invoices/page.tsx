@@ -21,11 +21,14 @@ export default async function AdminInvoicesPage({
   const supabase = await createClient();
 
   // Danh sách kỳ có hóa đơn (cho ô chọn Kỳ) + phòng/tenant.
-  const [{ data: monthRows }, { data: rooms }, { data: tenants }] = await Promise.all([
+  const [{ data: monthRows }, { data: allRooms }, { data: tenants }, { data: members }] = await Promise.all([
     supabase.from("invoices").select("month").order("month", { ascending: false }),
-    supabase.from("rooms").select("id, name").order("created_at", { ascending: true }),
+    supabase.from("rooms").select("id, name, deleted_at").order("created_at", { ascending: true }),
     supabase.from("users").select("id, room_id").eq("role", "tenant"),
+    supabase.from("tenancy_members").select("tenancy_id, user_id, until_month"),
   ]);
+  // Phòng mới có thể trùng tên phòng đã xoá → ghi rõ để không nhầm.
+  const rooms = (allRooms ?? []).map((r) => ({ id: r.id, name: r.deleted_at ? `${r.name} (đã xoá)` : r.name }));
   const months = [...new Set((monthRows ?? []).map((r) => r.month))];
   const latestMonth = months[0] ?? null;
   // Mặc định kỳ mới nhất; ?month=all | YYYY-MM, ?status=unpaid|paid, ?room=<id> (link từ dashboard).
@@ -34,7 +37,7 @@ export default async function AdminInvoicesPage({
   // Không giới hạn số dòng: dòng tổng Đã thu / Còn nợ phải tính trên toàn bộ bộ lọc.
   let invoiceQuery = supabase
     .from("invoices")
-    .select("id, room_id, month, total_amount, status, paid_at, kind")
+    .select("id, room_id, month, total_amount, status, paid_at, kind, tenancy_id")
     .order("month", { ascending: false });
   if (filters.month) invoiceQuery = invoiceQuery.eq("month", filters.month);
   if (filters.status) invoiceQuery = invoiceQuery.eq("status", filters.status);
@@ -49,13 +52,18 @@ export default async function AdminInvoicesPage({
     .eq("is_read", true)
     .in("related_id", (invoices ?? []).map((i) => i.id));
 
-  const roomNameById = new Map((rooms ?? []).map((r) => [r.id, r.name]));
+  const roomNameById = new Map(rooms.map((r) => [r.id, r.name]));
   const readKeys = new Set((readNotifs ?? []).map((n) => `${n.related_id}:${n.user_id}`));
 
   const rows = (invoices ?? []).map((inv) => {
-    const roomTenants = (tenants ?? []).filter((t) => t.room_id === inv.room_id);
-    const seen = roomTenants.filter((t) => readKeys.has(`${inv.id}:${t.id}`)).length;
-    return { ...inv, roomName: roomNameById.get(inv.room_id) ?? "Phòng đã xoá", seen, total: roomTenants.length };
+    // Người của lượt thuê trên hóa đơn (cùng quy tắc invoiceRecipients); hóa đơn cũ chưa gắn lượt thuê → ai đang ở phòng.
+    const recipients = inv.tenancy_id
+      ? (members ?? [])
+          .filter((m) => m.tenancy_id === inv.tenancy_id && (!m.until_month || m.until_month >= inv.month))
+          .map((m) => m.user_id)
+      : (tenants ?? []).filter((t) => t.room_id === inv.room_id).map((t) => t.id);
+    const seen = recipients.filter((id) => readKeys.has(`${inv.id}:${id}`)).length;
+    return { ...inv, roomName: roomNameById.get(inv.room_id) ?? "Phòng đã xoá", seen, total: recipients.length };
   });
 
   const totals = summarizeInvoices(rows);
@@ -70,7 +78,7 @@ export default async function AdminInvoicesPage({
         description="Lọc theo kỳ, trạng thái, phòng; ghi nhận đã thu và nhắc người thuê chưa xem hóa đơn."
       />
 
-      <InvoiceFilterBar filters={filters} latestMonth={latestMonth} months={months} rooms={rooms ?? []} />
+      <InvoiceFilterBar filters={filters} latestMonth={latestMonth} months={months} rooms={rooms} />
 
       {/* Dòng tổng của bộ lọc hiện tại */}
       <dl className="grid grid-cols-2 gap-3 sm:max-w-xl">

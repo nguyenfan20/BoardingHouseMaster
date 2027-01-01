@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { buildRegisterUrl, generateInviteToken, INVITE_EXPIRY_DAYS } from "@/lib/invites";
 import { calculateInvoice } from "@/lib/billing/generate-invoice";
-import { applyCredits } from "@/lib/billing/credits";
+import { applyCredits, rowsOfTenancy } from "@/lib/billing/credits";
 import { loadCreditsContext } from "@/lib/invoice-credits";
 import { buildInvoiceInput, selectEligibleExtraFees, toExtraFeeItems } from "@/lib/billing/build-invoice-input";
 import { buildTransferContent, buildVietQrUrl } from "@/lib/vietqr";
@@ -141,16 +141,14 @@ export async function generateInvoiceForRoom(roomId: string, month: string): Pro
 
   const { data: existing } = await supabase
     .from("invoices")
-    .select("id, status, kind, total_amount")
+    .select("id, status, total_amount")
     .eq("room_id", roomId)
     .eq("month", month)
+    .eq("kind", "monthly")
     .maybeSingle();
   // Hóa đơn 0 đ tự "paid" (không cần thu, § 5b) → vẫn cho tạo lại vì chưa thu đồng nào.
   if (existing?.status === "paid" && existing.total_amount > 0) {
     return { success: false, error: "Hóa đơn tháng này đã thanh toán — không thể tạo lại." };
-  }
-  if (existing?.kind === "settlement") {
-    return { success: false, error: "Kỳ này là hóa đơn quyết toán trả phòng — không tạo hóa đơn thường đè lên." };
   }
 
   // Hóa đơn thuộc lượt thuê chứa kỳ này (tenant chỉ xem được kỳ trong lượt thuê của mình).
@@ -162,6 +160,16 @@ export async function generateInvoiceForRoom(roomId: string, month: string): Pro
     };
   }
 
+  // Quyết toán cũ (trước 2027-01-01) đã tính đủ kỳ này cho người thuê đó → không lập thêm hóa đơn tháng.
+  const { data: settled } = await supabase
+    .from("invoices")
+    .select("id")
+    .eq("tenancy_id", tenancy.id)
+    .eq("month", month)
+    .eq("kind", "settlement")
+    .maybeSingle();
+  if (settled) return { success: false, error: "Kỳ này đã nằm trong hóa đơn quyết toán trả phòng." };
+
   const [{ data: meterReadings }, { data: waterReading }, { data: allApprovedFees }, { data: roomInvoices }] =
     await Promise.all([
       supabase.from("meter_readings").select("*").eq("room_id", roomId).eq("month", month),
@@ -169,15 +177,15 @@ export async function generateInvoiceForRoom(roomId: string, month: string): Pro
       // Phụ phí đã duyệt từ kỳ này trở về trước — selectEligibleExtraFees chọn cái nào vào kỳ này.
       supabase
         .from("extra_fees")
-        .select("id, fee_name, amount, note, status, month, invoice_id")
+        .select("id, fee_name, amount, note, status, month, invoice_id, tenancy_id")
         .eq("room_id", roomId)
         .eq("status", "approved")
         .lte("month", month),
-      supabase.from("invoices").select("id, month, status").eq("room_id", roomId),
+      supabase.from("invoices").select("id, month, status, kind").eq("room_id", roomId),
     ]);
 
   // Ghép input + chọn phụ phí: lib/billing/build-invoice-input.ts (docs/BILLING.md § 7).
-  const eligibleFees = selectEligibleExtraFees(allApprovedFees ?? [], roomInvoices ?? [], month);
+  const eligibleFees = selectEligibleExtraFees(rowsOfTenancy(allApprovedFees ?? [], tenancy.id), roomInvoices ?? [], month);
   const built = buildInvoiceInput({
     room,
     config,
@@ -204,25 +212,22 @@ export async function generateInvoiceForRoom(roomId: string, month: string): Pro
       })
     : null;
 
-  const { data: savedInvoice, error } = await supabase
-    .from("invoices")
-    .upsert(
-      {
-        room_id: roomId,
-        month,
-        breakdown: breakdown as unknown as Json,
-        total_amount: breakdown.totalAmount,
-        qr_url: qrUrl,
-        tenancy_id: tenancy.id,
-        kind: "monthly",
-        // 0 đ → "không cần thu" (paid ngay) để không lọt vào "còn nợ"; có tiền → chưa thu.
-        status: nothingToPay ? "paid" : "unpaid",
-        paid_at: nothingToPay ? new Date().toISOString() : null,
-      },
-      { onConflict: "room_id,month" }
-    )
-    .select("id")
-    .single();
+  const row = {
+    room_id: roomId,
+    month,
+    breakdown: breakdown as unknown as Json,
+    total_amount: breakdown.totalAmount,
+    qr_url: qrUrl,
+    tenancy_id: tenancy.id,
+    kind: "monthly",
+    // 0 đ → "không cần thu" (paid ngay) để không lọt vào "còn nợ"; có tiền → chưa thu.
+    status: nothingToPay ? "paid" : "unpaid",
+    paid_at: nothingToPay ? new Date().toISOString() : null,
+  };
+  // Không upsert: UNIQUE (room, kỳ) chỉ còn cho hóa đơn tháng (index một phần, migration 0013) — trùng thì insert lỗi.
+  const { data: savedInvoice, error } = await (existing
+    ? supabase.from("invoices").update(row).eq("id", existing.id).select("id").single()
+    : supabase.from("invoices").insert(row).select("id").single());
 
   if (error || !savedInvoice) return { success: false, error: "Không thể lưu hóa đơn. Vui lòng thử lại." };
 

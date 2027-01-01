@@ -31,6 +31,14 @@ describe("firstMonthForMoveIn", () => {
   });
 });
 
+describe("trả phòng rồi có người vào ngay trong kỳ", () => {
+  it("người mới bắt đầu từ chính kỳ quyết toán của người cũ", () => {
+    const slot = settlementSlot(10, new Date(2026, 11, 20), "2026-06-01", ["2026-12-01"]);
+    expect(slot).toBe("2027-01-01");
+    expect(firstMonthForMoveIn(10, new Date(2026, 11, 22), addMonths(slot, -1))).toBe("2027-01-01");
+  });
+});
+
 describe("depositFor", () => {
   it("giá phòng × 1 hoặc 2 tháng", () => {
     expect(depositFor(2500000, 1)).toBe(2500000);

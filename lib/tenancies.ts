@@ -19,12 +19,12 @@ export async function getTenancyForMonth(supabase: Client, roomId: string, month
     .select("*")
     .eq("room_id", roomId)
     .lte("start_month", month)
+    // Lọc end_month trong query: lượt thuê không có kỳ nào (trả phòng sớm) có thể trùng start_month với lượt sau.
+    .or(`end_month.is.null,end_month.gte.${month}`)
     .order("start_month", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (!data) return null;
-  if (data.end_month && data.end_month < month) return null;
-  return data;
+  return data ?? null;
 }
 
 /** Kỳ cuối của lượt thuê gần nhất đã kết thúc (để lượt thuê mới bắt đầu sau đó). */

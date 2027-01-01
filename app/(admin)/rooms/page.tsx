@@ -21,13 +21,13 @@ export default async function AdminRoomsPage() {
   const supabase = await createClient();
   const [{ data: rooms }, { data: configs }, { data: tenants }, { data: meters }, { data: waters }, { data: invoices }] =
     await Promise.all([
-      supabase.from("rooms").select("*").order("created_at", { ascending: true }),
+      supabase.from("rooms").select("*").is("deleted_at", null).order("created_at", { ascending: true }),
       supabase.from("billing_config").select("room_id, billing_day, has_dual_meter, water_calc_type"),
       supabase.from("users").select("room_id, full_name").eq("role", "tenant").not("room_id", "is", null),
       // Chỉ cần kỳ hiện tại/tháng trước của mỗi phòng — 3 tháng gần nhất là dư.
       supabase.from("meter_readings").select("room_id, month, meter_type").gte("month", threeMonthsAgo()),
       supabase.from("water_readings").select("room_id, month").gte("month", threeMonthsAgo()),
-      supabase.from("invoices").select("id, room_id, month, status").gte("month", threeMonthsAgo()),
+      supabase.from("invoices").select("id, room_id, month, status").eq("kind", "monthly").gte("month", threeMonthsAgo()),
     ]);
 
   const configByRoom = new Map((configs ?? []).map((c) => [c.room_id, c]));

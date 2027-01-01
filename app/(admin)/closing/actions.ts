@@ -46,6 +46,7 @@ export async function saveClosingReadings(
     .select("status")
     .eq("room_id", roomId)
     .eq("month", month)
+    .eq("kind", "monthly")
     .maybeSingle();
   if (invoice) {
     return {
@@ -120,12 +121,13 @@ async function creditsLockedReason(
 ): Promise<{ locked: string | null; invoiceExists: boolean }> {
   const { data: invoice } = await supabase
     .from("invoices")
-    .select("status, total_amount, kind")
+    .select("status, total_amount")
     .eq("room_id", roomId)
     .eq("month", month)
+    .eq("kind", "monthly")
     .maybeSingle();
-  if (invoice?.kind === "settlement") {
-    return { locked: `Kỳ ${formatMonthLabel(month)} đã quyết toán trả phòng — không đổi khoản trừ được nữa.`, invoiceExists: true };
+  if ((await getTenancyForMonth(supabase, roomId, month))?.end_month) {
+    return { locked: `Kỳ ${formatMonthLabel(month)} thuộc người thuê đã trả phòng — không đổi khoản trừ được nữa.`, invoiceExists: true };
   }
   if (invoice?.status === "paid" && invoice.total_amount > 0) {
     return { locked: `Hóa đơn kỳ ${formatMonthLabel(month)} đã thu tiền — không đổi khoản trừ được nữa.`, invoiceExists: true };

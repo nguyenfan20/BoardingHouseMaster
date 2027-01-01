@@ -128,7 +128,7 @@ export function StartTenancyDialog({
             onChange={(e) => setStartMonthOverride(e.target.value || null)}
             hint={
               lastEndMonth
-                ? `Gợi ý theo ngày vào và ngày chốt ${billingDay}; phải sau kỳ quyết toán của người trước (${formatMonthLabel(lastEndMonth)}).`
+                ? `Gợi ý theo ngày vào và ngày chốt ${billingDay}; phải sau kỳ hóa đơn cuối của người trước (${formatMonthLabel(lastEndMonth)}).`
                 : `Gợi ý theo ngày vào ở và ngày chốt ${billingDay} hằng tháng.`
             }
           />

@@ -43,7 +43,7 @@ export default async function AdminDashboardPage() {
     supabase.from("rooms").select("id, name").eq("is_active", true).order("created_at", { ascending: true }),
     supabase.from("billing_config").select("room_id, billing_day"),
     // Không giới hạn: cần đủ mọi (phòng, kỳ) để biết phòng nào chưa có hóa đơn kỳ này.
-    supabase.from("invoices").select("room_id, month"),
+    supabase.from("invoices").select("room_id, month").eq("kind", "monthly"),
     // Không giới hạn: "Còn phải thu" phải cộng cả hóa đơn nợ cũ.
     supabase.from("invoices").select("id, room_id, month, status, total_amount").eq("status", "unpaid"),
     // Chart chỉ cần vài tháng gần nhất.

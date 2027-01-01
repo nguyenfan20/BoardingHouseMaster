@@ -2,6 +2,7 @@
 // của chính mình — docs/RLS.md § users). Dùng service role, chỉ lấy đúng cột cần hiển thị.
 // CHỈ gọi từ Server Component/Action đã kiểm tra role (requireRolePage/requireRole) —
 // không bao giờ import vào Client Component.
+import { handoverRows, previousNewIndex, type MoveOutReadings } from "@/lib/billing/meter-reading";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 
 export interface LandlordContact {
@@ -46,12 +47,13 @@ export async function getPreviousNewIndexes(
   month: string
 ): Promise<{ single?: number; indoor?: number; outdoor?: number; water?: number }> {
   const supabase = createServiceRoleClient();
-  const [{ data: meters }, { data: waters }] = await Promise.all([
+  const [{ data: meters }, { data: waters }, { data: tenancies }] = await Promise.all([
     supabase.from("meter_readings").select("meter_type, month, new_index").eq("room_id", roomId).lt("month", month),
     supabase.from("water_readings").select("month, new_index").eq("room_id", roomId).lt("month", month),
+    supabase.from("tenancies").select("end_month, move_out_readings").eq("room_id", roomId).not("end_month", "is", null),
   ]);
-  const latest = <T extends { month: string; new_index: number }>(rows: T[]) =>
-    rows.reduce<T | undefined>((best, r) => (!best || r.month > best.month ? r : best), undefined)?.new_index;
-  const byType = (t: string) => latest((meters ?? []).filter((m) => m.meter_type === t));
-  return { single: byType("single"), indoor: byType("indoor"), outdoor: byType("outdoor"), water: latest(waters ?? []) };
+  const latest = (rows: { month: string; new_index: number }[], key: keyof MoveOutReadings) =>
+    previousNewIndex([...rows, ...handoverRows(tenancies ?? [], key)], month);
+  const byType = (t: "single" | "indoor" | "outdoor") => latest((meters ?? []).filter((m) => m.meter_type === t), t);
+  return { single: byType("single"), indoor: byType("indoor"), outdoor: byType("outdoor"), water: latest(waters ?? [], "water") };
 }

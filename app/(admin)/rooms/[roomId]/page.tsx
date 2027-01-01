@@ -3,12 +3,13 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import { cn, formatDateTimeLabel, formatMonthLabel } from "@/lib/utils";
 import { billingMonthFor, vietnamToday } from "@/lib/billing/billing-cycle";
+import { handoverRows } from "@/lib/billing/meter-reading";
 import { outstandingCredits } from "@/lib/billing/settlement";
 import { StartTenancyDialog } from "./start-tenancy-dialog";
 import { SettleTenancyDialog } from "./settle-tenancy-dialog";
 import { DepositEditor } from "./deposit-editor";
 import { CreditsEditor } from "../../closing/credits-editor";
-import { carryOutOf, creditsLockedMonths, creditsOfTenancy } from "@/lib/billing/credits";
+import { carryOutOf, creditsLockedMonths, rowsOfTenancy } from "@/lib/billing/credits";
 
 /** "2026-12-20" → "20/12/2026". */
 function formatIsoDateVn(iso: string) {
@@ -21,6 +22,7 @@ import { BillingConfigForm } from "../../billing-config/[roomId]/billing-config-
 import { MarkPaidButton } from "../../room-invoices/mark-paid-button";
 import { RoomInfoForm } from "./room-info-form";
 import { RoomActiveToggle } from "./room-active-toggle";
+import { DeleteRoomButton } from "./delete-room-button";
 import { RemoveTenantButton } from "./remove-tenant-button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { DataList } from "@/components/ui/data-list";
@@ -108,7 +110,7 @@ export default async function RoomDetailPage({
     supabase.from("tenancies").select("*").eq("room_id", roomId).order("start_month", { ascending: false }),
     supabase
       .from("extra_fees")
-      .select("id, fee_name, amount, note, status, month, invoice_id")
+      .select("id, fee_name, amount, note, status, month, invoice_id, tenancy_id")
       .eq("room_id", roomId)
       .eq("status", "approved"),
     supabase.from("invoice_credits").select("id, month, name, amount, tenancy_id").eq("room_id", roomId).order("created_at"),
@@ -136,10 +138,11 @@ export default async function RoomDetailPage({
 
   const billingDay = config?.billing_day ?? 1;
   const currentMonth = billingMonthFor(billingDay);
-  const currentInvoice = (invoices ?? []).find((inv) => inv.month === currentMonth);
+  const monthlyInvoices = (invoices ?? []).filter((inv) => inv.kind === "monthly");
+  const currentInvoice = monthlyInvoices.find((inv) => inv.month === currentMonth);
   const activeTenancy = (tenancies ?? []).find((t) => !t.end_month) ?? null;
   const pastTenancies = (tenancies ?? []).filter((t) => !!t.end_month);
-  const lastEndMonth = pastTenancies[0]?.end_month ?? null;
+  const lastEndMonth = pastTenancies.reduce<string | null>((a, t) => (!a || t.end_month! > a ? t.end_month : a), null);
   const todayVn = (() => {
     const d = vietnamToday();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -158,6 +161,7 @@ export default async function RoomDetailPage({
       new_index: r.new_index,
     })),
     ...(waterReadings ?? []).map((r) => ({ key: "water" as const, month: r.month, old_index: r.old_index, new_index: r.new_index })),
+    ...meterKeys.flatMap((key) => handoverRows(pastTenancies, key).map((r) => ({ key, ...r, old_index: r.new_index }))),
   ];
   const settlementInvoiceById = new Map((invoices ?? []).map((inv) => [inv.id, inv]));
   // Khoản trừ cho tenant (docs/BILLING.md § 5b): kỳ hiện tại + phần chuyển từ kỳ trước cùng lượt thuê.
@@ -169,7 +173,7 @@ export default async function RoomDetailPage({
   const currentCarryIn =
     [...tenancyInvoiceCarries].sort((a, b) => b.month.localeCompare(a.month)).find((c) => c.month < currentMonth)?.carryOut ?? 0;
   const tenancyCredits = activeTenancy
-    ? creditsOfTenancy(roomCredits ?? [], activeTenancy.id)
+    ? rowsOfTenancy(roomCredits ?? [], activeTenancy.id)
         .filter((c) => c.month >= activeTenancy.start_month)
         .map((c) => ({ id: c.id, month: c.month, name: c.name, amount: Number(c.amount) }))
     : [];
@@ -177,11 +181,11 @@ export default async function RoomDetailPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        back={{ href: "/rooms", label: "Danh sách phòng" }}
+        back={room.deleted_at ? { href: "/history", label: "Lịch sử" } : { href: "/rooms", label: "Danh sách phòng" }}
         title={room.name}
         description={
           <span className="inline-flex flex-wrap items-center gap-2">
-            <StatusBadge status={room.is_active ? "active" : "expired"}>{room.is_active ? "Đang hoạt động" : "Ngưng"}</StatusBadge>
+            <StatusBadge status={room.is_active ? "active" : "expired"}>{room.deleted_at ? "Đã xoá" : room.is_active ? "Đang hoạt động" : "Ngưng"}</StatusBadge>
             <StatusBadge status={activeTenancy ? "active" : "used"}>{activeTenancy ? "Đang cho thuê" : "Phòng trống"}</StatusBadge>
             <span>
               {accounts?.length ?? 0} người thuê · {room.base_price.toLocaleString("vi-VN")} đ/tháng · chốt ngày {billingDay}
@@ -209,7 +213,6 @@ export default async function RoomDetailPage({
                 month={currentInvoice.month}
                 totalAmount={currentInvoice.total_amount}
                 variant="primary"
-                isSettlement={currentInvoice.kind === "settlement"}
               />
             )
           ) : (
@@ -277,6 +280,7 @@ export default async function RoomDetailPage({
               waterCalcType={(config?.water_calc_type ?? "per_person") as WaterCalcType}
               meterReadings={meterReadings ?? []}
               waterReadings={waterReadings ?? []}
+              tenancies={pastTenancies}
             />
           </Card>
 
@@ -345,8 +349,8 @@ export default async function RoomDetailPage({
                         startMonth={activeTenancy.start_month}
                         meters={meterKeys}
                         readings={settleReadings}
-                        approvedFees={approvedFees ?? []}
-                        roomInvoices={(invoices ?? []).map((i) => ({ id: i.id, month: i.month, status: i.status }))}
+                        approvedFees={rowsOfTenancy(approvedFees ?? [], activeTenancy.id)}
+                        roomInvoices={(invoices ?? []).map((i) => ({ id: i.id, month: i.month, status: i.status, kind: i.kind }))}
                         tenancyUnpaid={(invoices ?? [])
                           .filter((i) => i.tenancy_id === activeTenancy.id && i.status === "unpaid" && i.kind !== "settlement")
                           .map((i) => ({ id: i.id, month: i.month, amount: i.total_amount }))}
@@ -354,7 +358,7 @@ export default async function RoomDetailPage({
                           tenancyId: activeTenancy.id,
                           startMonth: activeTenancy.start_month,
                           credits: roomCredits ?? [],
-                          roomInvoices: invoices ?? [],
+                          roomInvoices: monthlyInvoices,
                         })}
                         depositAmount={activeTenancy.deposit_amount}
                         depositMonths={activeTenancy.deposit_months}
@@ -465,7 +469,9 @@ export default async function RoomDetailPage({
                           {formatIsoDateVn(t.move_in_date)} → {t.move_out_date ? formatIsoDateVn(t.move_out_date) : "—"}
                         </p>
                         <p className="text-xs text-neutral-500">
-                          Kỳ {formatMonthLabel(t.start_month)} – {t.end_month ? formatMonthLabel(t.end_month) : "—"}
+                          {t.end_month && t.end_month < t.start_month
+                            ? "Chưa có kỳ hóa đơn tháng"
+                            : `Kỳ ${formatMonthLabel(t.start_month)} – ${t.end_month ? formatMonthLabel(t.end_month) : "—"}`}
                           {t.deposit_amount !== null && ` · cọc ${t.deposit_amount.toLocaleString("vi-VN")} đ`}
                         </p>
                       </div>
@@ -510,6 +516,7 @@ export default async function RoomDetailPage({
             )}
           </section>
 
+          {!room.deleted_at && (
           <Card as="section" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <h2 className="text-base font-semibold text-neutral-900">{room.is_active ? "Ngưng phòng" : "Phòng đang ngưng"}</h2>
@@ -521,6 +528,32 @@ export default async function RoomDetailPage({
             </div>
             <div className="shrink-0">
               <RoomActiveToggle roomId={roomId} roomName={room.name} isActive={room.is_active} />
+            </div>
+          </Card>
+          )}
+
+          <Card as="section" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold text-neutral-900">{room.deleted_at ? "Phòng đã xoá" : "Xoá phòng"}</h2>
+              <p className="mt-1 text-sm text-neutral-600">
+                {room.deleted_at
+                  ? "Phòng chỉ còn ở trang Lịch sử. Khôi phục để dùng lại (phòng ở trạng thái Ngưng)."
+                  : activeTenancy || (accounts?.length ?? 0) > 0
+                    ? "Phòng đang có người thuê — trả phòng trước rồi mới xoá được."
+                    : (invoices?.length ?? 0) > 0
+                      ? "Phòng chuyển vào trang Lịch sử, hóa đơn và tiền cọc cũ vẫn được giữ."
+                      : "Phòng chưa có hóa đơn nên sẽ bị xoá hẳn."}
+              </p>
+            </div>
+            <div className="shrink-0">
+              <DeleteRoomButton
+                roomId={roomId}
+                roomName={room.name}
+                isDeleted={!!room.deleted_at}
+                disabled={activeTenancy !== null || (accounts?.length ?? 0) > 0}
+                invoiceCount={invoices?.length ?? 0}
+                unpaidCount={(invoices ?? []).filter((i) => i.status === "unpaid").length}
+              />
             </div>
           </Card>
         </>
