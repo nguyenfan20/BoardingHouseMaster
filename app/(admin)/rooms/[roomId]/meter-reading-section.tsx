@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { formatMonthLabel } from "@/lib/utils";
 import { billingMonthFor } from "@/lib/billing/billing-cycle";
-import { previousNewIndex } from "@/lib/billing/meter-reading";
+import { handoverRows, previousNewIndex } from "@/lib/billing/meter-reading";
 import type { Database, WaterCalcType } from "@/types/database";
 import { upsertMeterReadingAsAdmin, upsertWaterReadingAsAdmin } from "./actions";
 
@@ -21,6 +21,7 @@ export function MeterReadingSection({
   waterCalcType,
   meterReadings,
   waterReadings,
+  tenancies,
 }: {
   roomId: string;
   billingDay: number;
@@ -28,6 +29,8 @@ export function MeterReadingSection({
   waterCalcType: WaterCalcType;
   meterReadings: MeterReading[];
   waterReadings: WaterReading[];
+  /** Lượt thuê của phòng — lấy chỉ số lúc người trước trả phòng làm chỉ số cũ. */
+  tenancies: { end_month: string | null; move_out_readings: unknown }[];
 }) {
   // Mặc định là kỳ đang chốt của phòng, giống ô tháng của form tạo hóa đơn.
   const [monthInput, setMonthInput] = useState(() => billingMonthFor(billingDay).slice(0, 7));
@@ -43,9 +46,10 @@ export function MeterReadingSection({
   const outdoor = forMonth("outdoor");
   const water = waterReadings.find((r) => r.month === month);
 
-  const singleRows = meterReadings.filter((r) => r.meter_type === "single");
-  const indoorRows = meterReadings.filter((r) => r.meter_type === "indoor");
-  const outdoorRows = meterReadings.filter((r) => r.meter_type === "outdoor");
+  const singleRows = [...meterReadings.filter((r) => r.meter_type === "single"), ...handoverRows(tenancies, "single")];
+  const indoorRows = [...meterReadings.filter((r) => r.meter_type === "indoor"), ...handoverRows(tenancies, "indoor")];
+  const outdoorRows = [...meterReadings.filter((r) => r.meter_type === "outdoor"), ...handoverRows(tenancies, "outdoor")];
+  const waterRows = [...waterReadings, ...handoverRows(tenancies, "water")];
 
   const hasReading = hasDualMeter ? Boolean(indoor && outdoor) : Boolean(single);
 
@@ -118,7 +122,7 @@ export function MeterReadingSection({
           <>
             <h3 className="text-sm font-semibold text-neutral-900">Chỉ số nước</h3>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Input id="waterOld" name="waterOld" label="Chỉ số cũ (m³)" type="number" min={0} defaultValue={water?.old_index ?? previousNewIndex(waterReadings, month)} required />
+              <Input id="waterOld" name="waterOld" label="Chỉ số cũ (m³)" type="number" min={0} defaultValue={water?.old_index ?? previousNewIndex(waterRows, month)} required />
               <Input id="waterNew" name="waterNew" label="Chỉ số mới (m³)" type="number" min={0} defaultValue={water?.new_index} required />
             </div>
           </>

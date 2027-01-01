@@ -19,6 +19,30 @@ Format mỗi entry:
 
 ---
 
+## 2027-01-01 — Người mới có hóa đơn trong tháng quyết toán; xoá phòng + trang Lịch sử
+
+- Người thuê mới bắt đầu được từ chính kỳ quyết toán của người cũ: hóa đơn tháng và hóa đơn quyết toán cùng phòng + kỳ (index một phần thay UNIQUE (room_id, month)), không dùng upsert nữa.
+- Tách dữ liệu hai người trong kỳ chung: quyết toán xem theo lượt thuê (RLS), chỉ số lúc trả phòng lưu ở `tenancies.move_out_readings` và làm chỉ số đầu cho người sau, phụ phí có `tenancy_id` (trigger gán). Nhắc hóa đơn và số "đã xem" tính theo thành viên lượt thuê của hóa đơn.
+- Xoá phòng ở tab Cấu hình: đã có hóa đơn → `deleted_at`, chuyển sang trang **Lịch sử** (menu trái, `/history`), khôi phục được; chưa có hóa đơn → xoá hẳn. Chặn khi còn người thuê. Tạo phòng mới trùng tên phòng đã xoá được.
+- Thứ tự triển khai: chạy `0013` → deploy → chạy `0014`.
+
+**Vì sao:** quyết toán không còn tính tiền kỳ cuối nên kỳ đó phải lập được hóa đơn cho người mới; chủ dự án muốn xoá phòng nhưng giữ hóa đơn cũ.
+**File liên quan:** `supabase/migrations/{0013_shared_settlement_month_and_room_delete,0014_drop_invoices_room_month_unique}.sql`, `lib/billing/{settlement,credits,meter-reading,build-invoice-input}.ts`, `lib/{people,tenancies}.ts`, `app/(admin)/history/page.tsx`, `app/(admin)/rooms/{actions.ts,page.tsx}`, `app/(admin)/rooms/[roomId]/*`, `app/(admin)/{closing,room-invoices,dashboard,billing-config}/*`, `app/(tenant)/meter-input/*`, `app/api/cron/auto-invoice/route.ts`, `components/admin-nav.tsx`, `types/database.ts`, `docs/*`.
+
+---
+
+## 2027-01-01 — Khoản trừ chọn được tháng; quyết toán không tự cộng kỳ cuối
+
+- Ô "Khoản trừ cho tenant" (trang phòng + Chốt tháng) có chọn tháng được trừ, kể cả tháng chưa tới; kỳ đang chốt đã thu tiền thì chọn sẵn kỳ kế tiếp. Danh sách ghi rõ từng khoản trừ vào kỳ nào.
+- "Trả phòng": bỏ phần tự tính kỳ cuối (tiền phòng đủ tháng, điện, nước, chi phí cố định). Admin tự nhập các khoản (có nút nhanh Tiền phòng/Tiền điện/Tiền nước…). Chỉ số cuối không bắt buộc, chỉ lưu cho người thuê sau. Phụ phí chưa thu chỉ gợi ý để bấm thêm.
+- Khoản trừ chưa dùng của lượt thuê (kể cả đặt cho tháng sau) tự cộng vào tiền hoàn lúc quyết toán; khoản của người cũ không trừ sang người thuê sau.
+- Hóa đơn quyết toán không đè lên hóa đơn tháng đã lập: kỳ trùng thì lưu ở kỳ sau. Breakdown quyết toán mới chỉ có `settlement`; hóa đơn cũ vẫn hiện như trước.
+
+**Vì sao:** chủ dự án muốn tự quyết số tiền thu khi trả phòng, và đặt khoản trừ cho tháng bất kỳ.
+**File liên quan:** `lib/billing/{settlement,credits}.ts` (+ test), `lib/invoice-credits.ts`, `app/(admin)/closing/{actions.ts,credits-editor.tsx,closing-board.tsx,page.tsx,types.ts}`, `app/(admin)/rooms/[roomId]/{tenancy-actions.ts,settle-tenancy-dialog.tsx,page.tsx}`, `app/(admin)/dashboard/page.tsx`, `components/invoice-card.tsx`, `docs/{BILLING,SCHEMA,SERVER_ACTIONS}.md`.
+
+---
+
 ## 2026-12-10 — Khoản trừ cho tenant (admin thiếu tenant) + trừ tiếp kỳ sau
 
 - Bảng mới `invoice_credits` (migration `0012_invoice_credits.sql`, RLS: admin ghi, tenant chỉ xem kỳ trong lượt thuê mình) — khoản admin thiếu tenant theo phòng + kỳ, VD tenant ứng tiền sửa chữa.

@@ -1,8 +1,7 @@
 "use client";
 
-// "Trả phòng": ghi chỉ số cuối + khoản bàn giao, xem trước quyết toán cọc, tạo hóa đơn quyết toán.
-// Số tiền xem trước tính bằng chính /lib/billing (buildInvoiceInput, calculateInvoice,
-// calculateSettlement) — không có công thức tiền trong component (docs/BILLING.md § 9).
+// "Trả phòng": admin nhập các khoản cần thu, xem trước quyết toán cọc, tạo hóa đơn quyết toán.
+// KHÔNG tự cộng tiền phòng/điện/nước kỳ nào. Số tiền xem trước tính bằng calculateSettlement — không có công thức tiền trong component (docs/BILLING.md § 9).
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -14,22 +13,19 @@ import { useToast } from "@/components/ui/toast";
 import { FIELD, FIELD_ERROR, FOCUS_RING } from "@/components/ui/styles";
 import { cn, formatMonthLabel } from "@/lib/utils";
 import { previousNewIndex, validateMeterReading } from "@/lib/billing/meter-reading";
-import { calculateInvoice } from "@/lib/billing/generate-invoice";
-import { applyCredits } from "@/lib/billing/credits";
+import type { CreditItem } from "@/lib/billing/credits";
 import {
-  buildInvoiceInput,
   selectEligibleExtraFees,
   toExtraFeeItems,
   type ApprovedFeeLike,
-  type BillingConfigLike,
   type RoomInvoiceLike,
 } from "@/lib/billing/build-invoice-input";
-import { calculateSettlement, settlementMonthFor, type HandoverItem } from "@/lib/billing/settlement";
+import { calculateSettlement, settlementSlot, type HandoverItem } from "@/lib/billing/settlement";
 import { settleTenancy } from "./tenancy-actions";
 
 type MeterKey = "single" | "indoor" | "outdoor" | "water";
 const METER_LABEL: Record<MeterKey, string> = { single: "Điện", indoor: "Điện trong", outdoor: "Điện ngoài", water: "Nước (m³)" };
-const QUICK_HANDOVER = ["Tiền vệ sinh", "Sửa chữa hư hỏng", "Mất chìa khoá"];
+const QUICK_HANDOVER = ["Tiền phòng", "Tiền điện", "Tiền nước", "Tiền vệ sinh", "Sửa chữa hư hỏng", "Mất chìa khoá"];
 
 export interface SettleReadingRow {
   key: MeterKey;
@@ -51,21 +47,17 @@ export function SettleTenancyDialog(props: {
   today: string;
   moveInDate: string;
   startMonth: string;
-  room: { base_price: number; num_occupants: number };
-  config: BillingConfigLike;
   meters: MeterKey[];
   readings: SettleReadingRow[];
   approvedFees: ApprovedFeeLike[];
   roomInvoices: RoomInvoiceLike[];
   tenancyUnpaid: { id: string; month: string; amount: number }[];
-  /** Khoản trừ cho tenant của phòng (mọi kỳ) — lọc theo kỳ quyết toán. */
-  credits: { month: string; name: string; amount: number }[];
-  /** carryOut của các hóa đơn trong lượt thuê — lấy phần chuyển vào kỳ quyết toán. */
-  tenancyInvoiceCarries: { month: string; carryOut: number }[];
+  /** Khoản trừ admin còn thiếu người thuê (outstandingCredits, docs/BILLING.md § 9). */
+  outstanding: { items: CreditItem[]; carryIn: number };
   depositAmount: number | null;
   depositMonths: number | null;
 }) {
-  const { tenancyId, roomName, billingDay, meters, readings, config, room } = props;
+  const { tenancyId, roomName, billingDay, meters, readings } = props;
   const router = useRouter();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
@@ -81,9 +73,8 @@ export function SettleTenancyDialog(props: {
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(moveOutDate) && moveOutDate >= props.moveInDate;
   const month = useMemo(() => {
     if (!validDate) return null;
-    const m = settlementMonthFor(billingDay, localDate(moveOutDate));
-    return m < props.startMonth ? props.startMonth : m;
-  }, [validDate, billingDay, moveOutDate, props.startMonth]);
+    return settlementSlot(billingDay, localDate(moveOutDate), props.startMonth, props.roomInvoices.filter((i) => i.kind === "monthly").map((i) => i.month));
+  }, [validDate, billingDay, moveOutDate, props.startMonth, props.roomInvoices]);
 
   // Chỉ số cũ = chỉ số mới kỳ trước; chỉ số đã nhập sẵn cho kỳ quyết toán → điền làm chỉ số mới.
   const rowsOf = (key: MeterKey) => readings.filter((r) => r.key === key);
@@ -111,51 +102,36 @@ export function SettleTenancyDialog(props: {
     if (err) readingErrors[key] = err;
     else parsed[key] = { oldIndex: o, newIndex: n };
   }
-  const readingsComplete = meters.every((k) => parsed[k]);
 
   const handoverItems: HandoverItem[] = handover
     .filter((h) => h.name.trim() && (h.amount ?? 0) > 0)
     .map((h) => ({ name: h.name.trim(), amount: h.amount! }));
-  const unpaidInPeriod = month ? props.tenancyUnpaid.filter((i) => i.month < month) : [];
+  const incompleteItem = handover.some((h) => !h.name.trim() || (h.amount ?? 0) <= 0);
+  const unpaidInPeriod = props.tenancyUnpaid;
+  // Phụ phí đã duyệt nhưng chưa vào hóa đơn nào: gợi ý để admin bấm thêm, không tự cộng.
+  const pendingFees = month
+    ? toExtraFeeItems(
+        selectEligibleExtraFees(props.approvedFees.filter((f) => f.month <= month), props.roomInvoices, month),
+        month
+      )
+    : [];
 
-  const preview = useMemo(() => {
-    if (!month || !readingsComplete) return null;
-    const fees = selectEligibleExtraFees(
-      props.approvedFees.filter((f) => f.month <= month),
-      props.roomInvoices,
-      month
-    );
-    const electricKeys = meters.filter((k) => k !== "water");
-    const built = buildInvoiceInput({
-      room,
-      config,
-      meterReadings: electricKeys.map((k) => ({ meter_type: k, old_index: parsed[k]!.oldIndex, new_index: parsed[k]!.newIndex })),
-      waterReading: parsed.water ? { old_index: parsed.water.oldIndex, new_index: parsed.water.newIndex } : null,
-      extraFees: toExtraFeeItems(fees, month),
-    });
-    if (!built.ok) return null;
-    // Khoản trừ kỳ quyết toán + phần chuyển từ kỳ trước; phần dư cộng vào hoàn cọc (§ 5b, § 9).
-    const carryIn =
-      [...props.tenancyInvoiceCarries].sort((a, b) => b.month.localeCompare(a.month)).find((c) => c.month < month)?.carryOut ?? 0;
-    const finalPeriod = applyCredits(
-      calculateInvoice(built.input),
-      props.credits.filter((c) => c.month === month),
-      carryIn
-    );
-    return calculateSettlement({
-      finalPeriod,
-      handoverItems,
-      unpaidInvoices: deductUnpaid ? unpaidInPeriod : [],
-      depositAmount: props.depositAmount ?? 0,
-      depositMonths: props.depositMonths,
-      moveOutDate,
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- tính lại theo mọi ô nhập
-  }, [month, readingsComplete, JSON.stringify(parsed), JSON.stringify(handoverItems), deductUnpaid, moveOutDate]);
+  const preview = month
+    ? calculateSettlement({
+        handoverItems,
+        credits: props.outstanding.items,
+        carryIn: props.outstanding.carryIn,
+        unpaidInvoices: deductUnpaid ? unpaidInPeriod : [],
+        depositAmount: props.depositAmount ?? 0,
+        depositMonths: props.depositMonths,
+        moveOutDate,
+      })
+    : null;
 
   function submit() {
     setError(null);
-    if (!readingsComplete) return setError("Nhập đủ chỉ số cuối hợp lệ.");
+    if (Object.keys(readingErrors).length > 0) return setError("Chỉ số cuối chưa hợp lệ — sửa lại hoặc để trống.");
+    if (incompleteItem) return setError("Mỗi khoản cần có tên và số tiền — nhập đủ hoặc xoá dòng đó.");
     startTransition(async () => {
       const result = await settleTenancy(tenancyId, {
         moveOutDate,
@@ -184,7 +160,7 @@ export function SettleTenancyDialog(props: {
       <Dialog
         open={open}
         title={`Trả phòng ${roomName}`}
-        description="Ghi lại chỉ số cuối và các khoản khi bàn giao, trừ vào tiền cọc. Người thuê được gỡ khỏi phòng nhưng vẫn xem lại hóa đơn của mình."
+        description="Nhập các khoản cần thu khi trả phòng, trừ vào tiền cọc. Người thuê được gỡ khỏi phòng nhưng vẫn xem lại hóa đơn của mình."
         onClose={() => setOpen(false)}
         busy={isPending}
         footer={
@@ -209,11 +185,12 @@ export function SettleTenancyDialog(props: {
               setMoveOutDate(e.target.value);
               setNewText({});
             }}
-            hint={month ? `Kỳ quyết toán: ${formatMonthLabel(month)} — tiền phòng tính đủ tháng.` : "Ngày trả phòng phải sau ngày vào ở."}
+            hint={month ? `Không tự cộng tiền phòng, điện, nước. Người thuê sau có thể bắt đầu từ kỳ ${formatMonthLabel(month)}.` : "Ngày trả phòng phải sau ngày vào ở."}
           />
 
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium text-neutral-900">Chỉ số cuối</legend>
+            <legend className="text-sm font-medium text-neutral-900">Chỉ số cuối (không bắt buộc)</legend>
+            <p className="text-xs text-neutral-500">Chỉ lưu lại làm chỉ số đầu cho người thuê sau, không tự tính tiền.</p>
             {meters.map((key) => {
               const known = prevNew(key);
               const err = readingErrors[key];
@@ -251,13 +228,18 @@ export function SettleTenancyDialog(props: {
                     />
                   </div>
                   {err && <p className="mt-1 text-xs text-error-600">{err}</p>}
+                  {parsed[key] && (
+                    <p className="mt-1 text-right text-xs text-neutral-500">
+                      Đã dùng {(parsed[key]!.newIndex - parsed[key]!.oldIndex).toLocaleString("vi-VN")} {key === "water" ? "m³" : "kWh"}
+                    </p>
+                  )}
                 </div>
               );
             })}
           </fieldset>
 
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium text-neutral-900">Khoản khi bàn giao</legend>
+            <legend className="text-sm font-medium text-neutral-900">Các khoản cần thu</legend>
             <div className="flex flex-wrap gap-1.5">
               {QUICK_HANDOVER.map((name) => (
                 <button
@@ -281,6 +263,29 @@ export function SettleTenancyDialog(props: {
                 + Khoản khác
               </button>
             </div>
+            {pendingFees.length > 0 && (
+              <div className="space-y-1.5 rounded-xl bg-neutral-50 p-3">
+                <p className="text-xs text-neutral-600">
+                  Phụ phí đã duyệt chưa vào hóa đơn nào — bấm để thêm. Khoản không thêm sẽ không thu nữa.
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {pendingFees.map((f, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      disabled={handover.some((h) => h.name === f.feeName)}
+                      onClick={() => setHandover((p) => [...p, { id: Date.now(), name: f.feeName, amount: f.amount }])}
+                      className={cn(
+                        "min-h-10 rounded-full border border-brand-200 bg-white px-3 text-xs text-brand-700 hover:bg-brand-100 disabled:cursor-not-allowed disabled:opacity-50",
+                        FOCUS_RING
+                      )}
+                    >
+                      + {f.feeName} {f.amount !== null && vnd(f.amount)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {handover.map((h, idx) => (
               <div key={h.id} className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
@@ -340,15 +345,14 @@ export function SettleTenancyDialog(props: {
           <div className="rounded-xl bg-neutral-50 p-4 text-sm">
             <p className="font-medium text-neutral-900">Xem trước quyết toán</p>
             {!preview ? (
-              <p className="mt-1 text-neutral-600">Nhập đủ chỉ số cuối để xem số tiền.</p>
+              <p className="mt-1 text-neutral-600">Chọn ngày trả phòng hợp lệ để xem số tiền.</p>
             ) : (
               <dl className="mt-2 space-y-1">
-                <PreviewRow
-                  label={`Kỳ cuối ${month ? formatMonthLabel(month) : ""} (đủ tháng${preview.finalPeriodTotal < 0 ? ", đã trừ khoản quản lý thiếu" : ""})`}
-                  value={preview.finalPeriodTotal < 0 ? `− ${vnd(-preview.finalPeriodTotal)}` : vnd(preview.finalPeriodTotal)}
-                />
-                {preview.handoverTotal > 0 && <PreviewRow label="Khoản bàn giao" value={vnd(preview.handoverTotal)} />}
+                {preview.handoverTotal > 0 && <PreviewRow label="Các khoản cần thu" value={vnd(preview.handoverTotal)} />}
                 {preview.unpaidTotal > 0 && <PreviewRow label="Hóa đơn chưa thu" value={vnd(preview.unpaidTotal)} />}
+                {preview.creditItems?.map((c, i) => (
+                  <PreviewRow key={i} label={`Trừ: ${c.name}`} value={`− ${vnd(c.amount)}`} />
+                ))}
                 <PreviewRow
                   label={`Trừ tiền cọc${props.depositMonths ? ` (${props.depositMonths} tháng)` : ""}`}
                   value={props.depositAmount === null ? "Chưa nhập cọc" : `− ${vnd(preview.depositAmount)}`}

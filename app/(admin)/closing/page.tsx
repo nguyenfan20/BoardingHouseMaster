@@ -1,9 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { billingMonthFor, vietnamToday } from "@/lib/billing/billing-cycle";
-import { previousNewIndex } from "@/lib/billing/meter-reading";
+import { handoverRows, previousNewIndex } from "@/lib/billing/meter-reading";
 import { selectEligibleExtraFees, toExtraFeeItems } from "@/lib/billing/build-invoice-input";
-import { carryOutOf } from "@/lib/billing/credits";
-import { formatMonthLabel } from "@/lib/utils";
+import { carryOutOf, creditsLockedMonths, rowsOfTenancy } from "@/lib/billing/credits";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NoRoomsIllustration } from "@/components/illustrations";
 import { PageHeader } from "@/components/ui/page-header";
@@ -33,7 +32,7 @@ export default async function ClosingPage() {
     { data: waterReadings },
     { data: invoices },
     { data: approvedFees },
-    { data: activeTenancies },
+    { data: tenancies },
     { data: credits },
   ] = await Promise.all([
     supabase
@@ -45,16 +44,16 @@ export default async function ClosingPage() {
     supabase.from("meter_readings").select("room_id, month, meter_type, old_index, new_index").gte("month", since),
     supabase.from("water_readings").select("room_id, month, old_index, new_index").gte("month", since),
     // breakdown để đọc credits.carryOut (phần trừ chuyển kỳ sau, docs/BILLING.md § 5b).
-    supabase.from("invoices").select("id, room_id, month, status, total_amount, tenancy_id, breakdown"),
+    supabase.from("invoices").select("id, room_id, month, status, kind, total_amount, tenancy_id, breakdown"),
     supabase
       .from("extra_fees")
-      .select("id, room_id, fee_name, amount, note, status, month, invoice_id")
+      .select("id, room_id, fee_name, amount, note, status, month, invoice_id, tenancy_id")
       .eq("status", "approved"),
-    // Chỉ chốt phòng đang có lượt thuê (docs/SCHEMA.md Quyết định #14).
-    supabase.from("tenancies").select("id, room_id, start_month").is("end_month", null),
-    supabase.from("invoice_credits").select("id, room_id, month, name, amount").gte("month", since).order("created_at"),
+    // Chỉ chốt phòng đang có lượt thuê (docs/SCHEMA.md Quyết định #14); lượt cũ để lấy chỉ số lúc trả phòng.
+    supabase.from("tenancies").select("id, room_id, start_month, end_month, move_out_readings"),
+    supabase.from("invoice_credits").select("id, room_id, month, name, amount, tenancy_id").gte("month", since).order("created_at"),
   ]);
-  const tenancyByRoom = new Map((activeTenancies ?? []).map((t) => [t.room_id, t]));
+  const tenancyByRoom = new Map((tenancies ?? []).filter((t) => !t.end_month).map((t) => [t.room_id, t]));
 
   const configByRoom = new Map((configs ?? []).map((c) => [c.room_id, c]));
 
@@ -67,6 +66,7 @@ export default async function ClosingPage() {
     if (month < tenancy.start_month) return [];
     const prevMonth = shiftMonth(month, 1);
     const roomMeters = (meterReadings ?? []).filter((r) => r.room_id === room.id);
+    const pastTenancies = (tenancies ?? []).filter((t) => t.room_id === room.id);
     const roomWater = (waterReadings ?? []).filter((r) => r.room_id === room.id);
 
     const meters: MeterKey[] = [
@@ -80,7 +80,7 @@ export default async function ClosingPage() {
     for (const key of meters) {
       const current = rowsOf(key).find((r) => r.month === month);
       if (current) saved[key] = { oldIndex: current.old_index, newIndex: current.new_index };
-      const prev = previousNewIndex(rowsOf(key), month);
+      const prev = previousNewIndex([...rowsOf(key), ...handoverRows(pastTenancies, key)], month);
       if (prev !== undefined) previousNew[key] = prev;
     }
 
@@ -93,16 +93,20 @@ export default async function ClosingPage() {
         : null;
 
     const roomInvoices = (invoices ?? []).filter((inv) => inv.room_id === room.id);
-    const invoice = roomInvoices.find((inv) => inv.month === month);
+    const invoice = roomInvoices.find((inv) => inv.kind === "monthly" && inv.month === month);
     // Phần trừ chuyển từ hóa đơn kỳ trước gần nhất CÙNG lượt thuê.
     const previousInvoice = roomInvoices
       .filter((inv) => inv.tenancy_id === tenancy.id && inv.month < month)
       .sort((a, b) => b.month.localeCompare(a.month))[0];
     const fees = selectEligibleExtraFees(
-      (approvedFees ?? []).filter((f) => f.room_id === room.id && f.month <= month),
+      rowsOfTenancy(approvedFees ?? [], tenancy.id).filter((f) => f.room_id === room.id && f.month <= month),
       roomInvoices,
       month
     );
+
+    const tenancyCredits = rowsOfTenancy((credits ?? []).filter((c) => c.room_id === room.id), tenancy.id)
+      .filter((c) => c.month >= tenancy.start_month)
+      .map((c) => ({ id: c.id, month: c.month, name: c.name, amount: Number(c.amount) }));
 
     return [
       {
@@ -125,14 +129,11 @@ export default async function ClosingPage() {
         previousNew,
         previousKwh,
         extraFees: toExtraFeeItems(fees, month),
-        credits: (credits ?? [])
-          .filter((c) => c.room_id === room.id && c.month === month)
-          .map((c) => ({ id: c.id, name: c.name, amount: Number(c.amount) })),
+        credits: tenancyCredits.filter((c) => c.month === month),
+        allCredits: tenancyCredits,
+        startMonth: tenancy.start_month,
         carryIn: carryOutOf(previousInvoice?.breakdown ?? null),
-        creditsLocked:
-          invoice && invoice.status === "paid" && invoice.total_amount > 0
-            ? `Hóa đơn kỳ ${formatMonthLabel(month)} đã thu tiền — không đổi khoản trừ được nữa.`
-            : null,
+        creditsLockedMonths: creditsLockedMonths(roomInvoices),
         invoice: invoice
           ? { id: invoice.id, status: invoice.status as "paid" | "unpaid", totalAmount: invoice.total_amount }
           : null,

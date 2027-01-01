@@ -2,7 +2,7 @@
 // Dùng chung cho generateInvoiceForRoom, cron, quyết toán và màn Chốt tháng.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
-import { carryOutOf, type CreditItem } from "@/lib/billing/credits";
+import { carryOutOf, rowsOfTenancy, type CreditItem } from "@/lib/billing/credits";
 
 type Client = SupabaseClient<Database>;
 
@@ -22,7 +22,7 @@ export async function loadCreditsContext(
   tenancyId: string | null
 ): Promise<CreditsContext> {
   const [{ data: credits }, previous] = await Promise.all([
-    supabase.from("invoice_credits").select("name, amount").eq("room_id", roomId).eq("month", month).order("created_at"),
+    supabase.from("invoice_credits").select("name, amount, tenancy_id").eq("room_id", roomId).eq("month", month).order("created_at"),
     tenancyId
       ? supabase
           .from("invoices")
@@ -35,7 +35,7 @@ export async function loadCreditsContext(
       : Promise.resolve({ data: null }),
   ]);
   return {
-    items: (credits ?? []).map((c) => ({ name: c.name, amount: Number(c.amount) })),
+    items: rowsOfTenancy(credits ?? [], tenancyId).map((c) => ({ name: c.name, amount: Number(c.amount) })),
     carryIn: carryOutOf(previous.data?.breakdown ?? null),
   };
 }

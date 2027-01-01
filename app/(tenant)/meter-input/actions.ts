@@ -68,7 +68,7 @@ export async function submitTenantReadings(input: TenantReadingsInput): Promise<
   }
 
   const [{ data: invoice }, { data: meterRows }, previous] = await Promise.all([
-    supabase.from("invoices").select("id").eq("room_id", roomId).eq("month", month).maybeSingle(),
+    supabase.from("invoices").select("id").eq("room_id", roomId).eq("month", month).eq("kind", "monthly").maybeSingle(),
     supabase
       .from("meter_readings")
       .select("month, meter_type, new_index, recorded_by")

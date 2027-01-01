@@ -110,6 +110,7 @@ export type Database = {
       }
       extra_fees: {
         Row: {
+          tenancy_id: string | null
           amount: number | null
           created_at: string
           created_by: string | null
@@ -124,6 +125,7 @@ export type Database = {
           status: string
         }
         Insert: {
+          tenancy_id?: string | null
           amount?: number | null
           created_at?: string
           created_by?: string | null
@@ -138,6 +140,7 @@ export type Database = {
           status?: string
         }
         Update: {
+          tenancy_id?: string | null
           amount?: number | null
           created_at?: string
           created_by?: string | null
@@ -361,6 +364,7 @@ export type Database = {
       }
       tenancies: {
         Row: {
+          move_out_readings: Json | null
           created_at: string
           deposit_amount: number | null
           deposit_months: number | null
@@ -374,6 +378,7 @@ export type Database = {
           start_month: string
         }
         Insert: {
+          move_out_readings?: Json | null
           created_at?: string
           deposit_amount?: number | null
           deposit_months?: number | null
@@ -387,6 +392,7 @@ export type Database = {
           start_month: string
         }
         Update: {
+          move_out_readings?: Json | null
           created_at?: string
           deposit_amount?: number | null
           deposit_months?: number | null
@@ -468,6 +474,7 @@ export type Database = {
       }
       rooms: {
         Row: {
+          deleted_at: string | null
           base_price: number
           created_at: string
           id: string
@@ -477,6 +484,7 @@ export type Database = {
           room_type: string
         }
         Insert: {
+          deleted_at?: string | null
           base_price: number
           created_at?: string
           id?: string
@@ -486,6 +494,7 @@ export type Database = {
           room_type: string
         }
         Update: {
+          deleted_at?: string | null
           base_price?: number
           created_at?: string
           id?: string

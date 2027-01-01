@@ -27,6 +27,7 @@ Map 1-1 với `auth.users` của Supabase Auth.
 | base_price | numeric | giá thuê/tháng |
 | num_occupants | int | mặc định 1, dùng để tính nước `per_person` |
 | is_active | boolean | default true |
+| deleted_at | timestamptz null | phòng đã xoá mà còn hóa đơn → chỉ hiện ở trang Lịch sử (Quyết định #17) |
 | created_at | timestamptz | default now() |
 
 ## Bảng: `billing_config` (1-1 với `rooms`)
@@ -262,14 +263,15 @@ xem được các kỳ nằm trong lượt thuê của mình (docs/RLS.md § ten
 | room_id | uuid FK → rooms.id on delete cascade | |
 | move_in_date | date | ngày vào ở |
 | start_month | date | kỳ hóa đơn ĐẦU TIÊN của lượt thuê ("YYYY-MM-01") |
-| end_month | date null | kỳ hóa đơn CUỐI (= kỳ quyết toán); null = đang ở |
+| end_month | date null | kỳ hóa đơn THÁNG cuối (kỳ trước kỳ quyết toán; lượt thuê quyết toán trước 2027-01-01: = kỳ quyết toán); null = đang ở |
 | move_out_date | date null | ngày trả phòng |
 | deposit_months | int null | 1 hoặc 2 (cọc = giá phòng × số tháng); null = chưa nhập (lượt thuê tạo từ dữ liệu cũ) |
 | deposit_amount | numeric null | số tiền cọc (snapshot lúc nhận phòng, admin sửa được) |
 | handover_note | text null | ghi chú bàn giao lúc trả phòng |
 | settlement_invoice_id | uuid null FK → invoices.id on delete set null | hóa đơn quyết toán |
 | created_at | timestamptz | |
-| | | CHECK `end_month is null or end_month >= start_month` |
+| move_out_readings | jsonb null | chỉ số lúc trả phòng `{single\|indoor\|outdoor\|water}` = chỉ số đầu của người thuê sau |
+| | | CHECK `end_month is null or end_month >= start_month - 1 tháng` (trả phòng trước khi có kỳ nào) |
 | | | UNIQUE (room_id) WHERE end_month IS NULL — mỗi phòng tối đa 1 lượt thuê đang ở |
 
 ## Bảng: `tenancy_members` (mới)
@@ -304,8 +306,8 @@ còn phải trả > 0.
     - Quy trình: admin **Nhận phòng** (ngày vào, cọc 1/2 tháng, kỳ đầu) → tạo link mời (bắt buộc
       phòng đang có lượt thuê) → tenant đăng ký = thành viên lượt thuê → **Trả phòng** (quyết toán)
       → phòng trống → Nhận phòng cho người mới.
-    - Kỳ quyết toán **tính đủ tháng** tiền phòng. Lượt thuê mới phải bắt đầu SAU kỳ quyết toán của
-      lượt trước (không 2 lượt thuê cùng một kỳ, giữ UNIQUE (room_id, month) của invoices).
+    - Quyết toán **không tự tính tiền** kỳ cuối (từ 2027-01-01; trước đó tính đủ tháng) — admin tự nhập. Lượt thuê mới
+      bắt đầu được từ chính kỳ quyết toán của lượt trước (Quyết định #16).
     - Dữ liệu cũ (migration 0011): phòng đang có tenant → tạo 1 lượt thuê, `start_month` = kỳ chứa
       ngày đăng ký tài khoản sớm nhất của phòng (theo `billing_day`, giờ VN), thành viên = tenant
       hiện tại, cọc = null (admin nhập sau). Hóa đơn từ kỳ đó gán `tenancy_id`; hóa đơn trước đó để
@@ -321,8 +323,8 @@ Chốt tháng trước khi tạo hóa đơn; khoản trừ được đọc lại
 |---|---|---|
 | id | uuid PK | |
 | room_id | uuid FK → rooms.id on delete cascade | |
-| month | date | kỳ hóa đơn ("YYYY-MM-01") |
-| tenancy_id | uuid null FK → tenancies.id on delete set null | lượt thuê của kỳ đó |
+| month | date | kỳ được trừ, admin chọn ("YYYY-MM-01") |
+| tenancy_id | uuid null FK → tenancies.id on delete set null | lượt thuê của kỳ đó — chỉ trừ cho lượt thuê này |
 | name | text not null | VD "Tenant ứng tiền sửa ống nước" |
 | amount | numeric not null, check > 0 | số tiền trừ (đồng) |
 | created_by | uuid null FK → users.id | |
@@ -333,3 +335,18 @@ Chốt tháng trước khi tạo hóa đơn; khoản trừ được đọc lại
 15. **Khoản trừ + trừ tiếp kỳ sau** (migration `0012_invoice_credits.sql`): không lưu "số dư" riêng —
     phần trừ chưa hết nằm trong `invoices.breakdown.credits.carryOut` của hóa đơn kỳ đó và được hóa
     đơn kỳ sau (cùng lượt thuê) đọc làm `carryIn`. Hóa đơn 0 đ tự `paid` (không cần thu), không QR.
+
+## Quyết định (2027-01-01 — tháng quyết toán dùng chung, xoá phòng)
+
+16. **Người thuê mới có hóa đơn ngay trong tháng quyết toán của người cũ** (migration 0013 + 0014).
+    - Bỏ UNIQUE (room_id, month) của `invoices`; thay bằng index một phần: 1 hóa đơn **tháng** mỗi phòng + kỳ,
+      1 hóa đơn **quyết toán** mỗi lượt thuê. Code không upsert theo (room_id, month) nữa; tìm hóa đơn của
+      phòng + kỳ luôn kèm `kind = 'monthly'`.
+    - `end_month` = kỳ trước kỳ quyết toán. Hóa đơn quyết toán xem theo thành viên lượt thuê (docs/RLS.md).
+    - Chỉ số cuối lưu ở `tenancies.move_out_readings`, không lưu thành chỉ số kỳ quyết toán.
+    - `extra_fees.tenancy_id` (uuid null FK → tenancies.id on delete set null): trigger gán lượt thuê đang ở
+      khi thêm phụ phí; hóa đơn chỉ lấy phụ phí của đúng lượt thuê (null = dữ liệu cũ, vẫn lấy).
+    - Thứ tự chạy: **0013 → deploy code → 0014**. Code cũ vẫn cần UNIQUE cũ để upsert.
+17. **Xoá phòng**: phòng đã có hóa đơn → `deleted_at`, chỉ hiện ở trang Lịch sử, giữ mọi dữ liệu, khôi phục
+    được; phòng chưa có hóa đơn → xoá hẳn (cascade). Không xoá được khi còn lượt thuê/người thuê. Tên phòng
+    không unique nên tạo phòng mới trùng tên phòng đã xoá được; danh sách hóa đơn ghi "(đã xoá)" để phân biệt.

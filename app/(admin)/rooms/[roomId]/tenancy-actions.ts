@@ -4,16 +4,16 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { validateMeterReading } from "@/lib/billing/meter-reading";
-import { calculateInvoice } from "@/lib/billing/generate-invoice";
-import { applyCredits } from "@/lib/billing/credits";
-import { loadCreditsContext } from "@/lib/invoice-credits";
-import { buildInvoiceInput, selectEligibleExtraFees, toExtraFeeItems } from "@/lib/billing/build-invoice-input";
+import { validateMeterReading, type MoveOutReadings } from "@/lib/billing/meter-reading";
+import { selectEligibleExtraFees } from "@/lib/billing/build-invoice-input";
+import { rowsOfTenancy } from "@/lib/billing/credits";
 import {
+  addMonths,
   calculateSettlement,
   depositFor,
   firstMonthForMoveIn,
-  settlementMonthFor,
+  outstandingCredits,
+  settlementSlot,
   type HandoverItem,
 } from "@/lib/billing/settlement";
 import { getActiveTenancy, getLastEndMonth } from "@/lib/tenancies";
@@ -69,7 +69,7 @@ export async function startTenancy(
     if (!/^\d{4}-\d{2}$/.test(input.startMonth)) return { success: false, error: "Kỳ đầu không hợp lệ." };
     const chosen = `${input.startMonth}-01`;
     if (lastEnd && chosen <= lastEnd) {
-      return { success: false, error: `Kỳ đầu phải sau kỳ quyết toán của người trước (${formatMonthLabel(lastEnd)}).` };
+      return { success: false, error: `Kỳ đầu phải sau kỳ hóa đơn cuối của người trước (${formatMonthLabel(lastEnd)}).` };
     }
     startMonth = chosen;
   }
@@ -109,8 +109,9 @@ export async function updateTenancyDeposit(tenancyId: string, depositMonths: 1 |
 
 export interface SettleInput {
   moveOutDate: string;
-  /** Chỉ số cuối của từng đồng hồ: single | indoor+outdoor, + water nếu tính nước theo m³. */
+  /** Chỉ số cuối (không bắt buộc, KHÔNG tính tiền) — lưu lại làm chỉ số đầu cho người thuê sau. */
   readings: Partial<Record<"single" | "indoor" | "outdoor" | "water", { oldIndex: number; newIndex: number }>>;
+  /** Các khoản admin tự nhập (tiền phòng, điện, nước, vệ sinh, sửa chữa…). */
   handoverItems: HandoverItem[];
   handoverNote: string;
   /** Trừ các hóa đơn chưa thu của lượt thuê vào tiền cọc. */
@@ -124,9 +125,9 @@ export interface SettleResult extends TenancyActionResult {
 }
 
 /**
- * Trả phòng: lưu chỉ số cuối, tính hóa đơn kỳ quyết toán (đủ tháng tiền phòng) + khoản bàn giao
- * (+ hóa đơn chưa thu nếu chọn) − tiền cọc, tạo hóa đơn `kind = 'settlement'` (QR chỉ khi còn phải
- * trả), đóng lượt thuê, gỡ người thuê khỏi phòng (họ vẫn xem lại được lượt thuê của mình).
+ * Trả phòng: các khoản admin nhập (+ hóa đơn chưa thu nếu chọn) − khoản trừ còn lại − tiền cọc.
+ * KHÔNG tự cộng tiền phòng/điện/nước của kỳ nào (quyết định chủ dự án 2027-01-01). Lưu chỉ số cuối
+ * nếu có, tạo hóa đơn `kind = 'settlement'` (QR chỉ khi còn phải trả), đóng lượt thuê, gỡ người thuê khỏi phòng (họ vẫn xem lại được lượt thuê của mình).
  */
 export async function settleTenancy(tenancyId: string, input: SettleInput): Promise<SettleResult> {
   await requireAdmin();
@@ -145,78 +146,78 @@ export async function settleTenancy(tenancyId: string, input: SettleInput): Prom
   ]);
   if (!room || !config) return { success: false, error: "Thiếu thông tin phòng hoặc cấu hình tính tiền." };
 
-  // Kỳ quyết toán; người ở chưa tới kỳ đầu thì quyết toán luôn kỳ đầu.
-  let month = settlementMonthFor(config.billing_day, localDate(input.moveOutDate));
-  if (month < tenancy.start_month) month = tenancy.start_month;
-
-  const { data: existing } = await supabase.from("invoices").select("id, status").eq("room_id", roomId).eq("month", month).maybeSingle();
-  if (existing?.status === "paid") {
-    return { success: false, error: `Hóa đơn kỳ ${formatMonthLabel(month)} đã thanh toán — không tạo quyết toán đè lên được.` };
+  if (input.handoverItems.some((i) => !i.name.trim() || !Number.isFinite(i.amount) || i.amount <= 0)) {
+    return { success: false, error: "Mỗi khoản cần có tên và số tiền lớn hơn 0." };
   }
 
-  // ── Chỉ số cuối ──
+  const { data: allInvoices, error: roomInvoicesError } = await supabase
+    .from("invoices")
+    .select("id, month, status, kind, tenancy_id, total_amount, breakdown")
+    .eq("room_id", roomId)
+    .order("month");
+  if (roomInvoicesError) return { success: false, error: "Không đọc được hóa đơn của phòng. Vui lòng thử lại." };
+  // Lần trước đã lưu quyết toán nhưng chưa đóng được lượt thuê → ghi lại đúng hóa đơn đó, không coi là nợ cũ.
+  const isOwnSettlement = (i: { kind: string; tenancy_id: string | null }) => i.kind === "settlement" && i.tenancy_id === tenancyId;
+  const roomInvoices = (allInvoices ?? []).filter((i) => !isOwnSettlement(i));
+  const ownSettlement = (allInvoices ?? []).find(isOwnSettlement);
+  const monthlyInvoices = roomInvoices.filter((i) => i.kind === "monthly");
+  const month =
+    ownSettlement?.month ??
+    settlementSlot(config.billing_day, localDate(input.moveOutDate), tenancy.start_month, monthlyInvoices.map((i) => i.month));
+
+  // ── Chỉ số cuối (không bắt buộc) ──
   const meterTypes = config.has_dual_meter ? (["indoor", "outdoor"] as const) : (["single"] as const);
-  for (const key of [...meterTypes, ...(config.water_calc_type === "per_m3" ? (["water"] as const) : [])]) {
+  for (const key of [...meterTypes, "water"] as const) {
     const r = input.readings[key];
-    if (!r) return { success: false, error: "Thiếu chỉ số cuối." };
+    if (!r) continue;
     const err = validateMeterReading(r.oldIndex, r.newIndex);
     if (err) return { success: false, error: `${key === "water" ? "Nước" : "Điện"}: ${err}` };
   }
-  const meterRows = meterTypes.map((t) => ({
-    room_id: roomId,
-    month,
-    meter_type: t,
-    old_index: input.readings[t]!.oldIndex,
-    new_index: input.readings[t]!.newIndex,
-    recorded_by: "admin" as const,
-  }));
-  const { error: meterError } = await supabase.from("meter_readings").upsert(meterRows, { onConflict: "room_id,month,meter_type" });
-  if (meterError) return { success: false, error: "Không lưu được chỉ số điện cuối." };
-  const water = input.readings.water;
-  if (config.water_calc_type === "per_m3" && water) {
-    const { error } = await supabase
-      .from("water_readings")
-      .upsert({ room_id: roomId, month, old_index: water.oldIndex, new_index: water.newIndex }, { onConflict: "room_id,month" });
-    if (error) return { success: false, error: "Không lưu được chỉ số nước cuối." };
+  // Chỉ số lúc trả phòng lưu ở lượt thuê, KHÔNG lưu thành chỉ số kỳ `month` (kỳ đó là của người thuê sau).
+  // Chỉ số kỳ đó đã lỡ nhập trước thì coi là chỉ số cuối của người đang trả phòng.
+  const [{ data: laterMeters, error: laterMetersError }, { data: laterWaters, error: laterWatersError }] = await Promise.all([
+    supabase.from("meter_readings").select("meter_type, month, new_index").eq("room_id", roomId).gte("month", month).order("month"),
+    supabase.from("water_readings").select("month, new_index").eq("room_id", roomId).gte("month", month).order("month"),
+  ]);
+  if (laterMetersError || laterWatersError) return { success: false, error: "Không đọc được chỉ số của phòng. Vui lòng thử lại." };
+  const moveOutReadings: MoveOutReadings = {};
+  for (const r of laterMeters ?? []) moveOutReadings[r.meter_type as "single" | "indoor" | "outdoor"] = r.new_index;
+  for (const r of laterWaters ?? []) moveOutReadings.water = r.new_index;
+  for (const key of [...meterTypes, "water"] as const) {
+    const r = input.readings[key];
+    if (r) moveOutReadings[key] = r.newIndex;
   }
 
-  // ── Hóa đơn kỳ cuối (đủ tháng) — cùng logic tạo hóa đơn thường ──
-  const [{ data: approvedFees }, { data: roomInvoices }, { data: tenancyUnpaid }, { data: bankInfo }] = await Promise.all([
+  const [{ data: approvedFees }, { data: credits, error: creditsError }, { data: bankInfo }] = await Promise.all([
     supabase
       .from("extra_fees")
-      .select("id, fee_name, amount, note, status, month, invoice_id")
+      .select("id, fee_name, amount, note, status, month, invoice_id, tenancy_id")
       .eq("room_id", roomId)
       .eq("status", "approved")
       .lte("month", month),
-    supabase.from("invoices").select("id, month, status").eq("room_id", roomId),
-    supabase
-      .from("invoices")
-      .select("id, month, total_amount")
-      .eq("tenancy_id", tenancyId)
-      .eq("status", "unpaid")
-      .lt("month", month)
-      .order("month"),
+    supabase.from("invoice_credits").select("month, name, amount, tenancy_id").eq("room_id", roomId).order("month"),
     supabase.from("bank_info").select("*").limit(1).maybeSingle(),
   ]);
-  const eligibleFees = selectEligibleExtraFees(approvedFees ?? [], roomInvoices ?? [], month);
-  const built = buildInvoiceInput({
-    room,
-    config,
-    meterReadings: meterRows,
-    waterReading: water ? { old_index: water.oldIndex, new_index: water.newIndex } : null,
-    extraFees: toExtraFeeItems(eligibleFees, month),
-  });
-  if (!built.ok) return { success: false, error: built.error };
-  // Khoản trừ cho tenant kỳ cuối + phần trừ chuyển từ kỳ trước; phần còn dư cộng vào hoàn cọc (§ 5b, § 9).
-  const credits = await loadCreditsContext(supabase, roomId, month, tenancyId);
-  const finalPeriod = applyCredits(calculateInvoice(built.input), credits.items, credits.carryIn);
+  if (creditsError) return { success: false, error: "Không đọc được khoản trừ. Vui lòng thử lại." };
+  // Phụ phí chưa vào hóa đơn nào: chỉ gợi ý ở hộp thoại, không tự cộng; gắn vào quyết toán (bên dưới)
+  // để không rơi sang hóa đơn của người thuê sau.
+  const pendingFees = selectEligibleExtraFees(rowsOfTenancy(approvedFees ?? [], tenancyId), roomInvoices, month);
 
   const unpaid = input.deductUnpaid
-    ? (tenancyUnpaid ?? []).map((i) => ({ id: i.id, month: i.month, amount: i.total_amount }))
+    ? roomInvoices
+        .filter((i) => i.tenancy_id === tenancyId && i.status === "unpaid")
+        .map((i) => ({ id: i.id, month: i.month, amount: i.total_amount }))
     : [];
+  const outstanding = outstandingCredits({
+    tenancyId,
+    startMonth: tenancy.start_month,
+    credits: credits ?? [],
+    roomInvoices: monthlyInvoices,
+  });
   const settlement = calculateSettlement({
-    finalPeriod,
     handoverItems: input.handoverItems,
+    credits: outstanding.items,
+    carryIn: outstanding.carryIn,
     unpaidInvoices: unpaid,
     depositAmount: tenancy.deposit_amount ?? 0,
     depositMonths: tenancy.deposit_months,
@@ -236,28 +237,24 @@ export async function settleTenancy(tenancyId: string, input: SettleInput): Prom
         })
       : null;
 
-  const { data: saved, error: invoiceError } = await supabase
-    .from("invoices")
-    .upsert(
-      {
-        room_id: roomId,
-        month,
-        kind: "settlement",
-        tenancy_id: tenancyId,
-        breakdown: { ...finalPeriod, settlement } as unknown as Json,
-        total_amount: settlement.owedAmount,
-        qr_url: qrUrl,
-        status: "unpaid",
-        paid_at: null,
-      },
-      { onConflict: "room_id,month" }
-    )
-    .select("id")
-    .single();
+  const row = {
+    room_id: roomId,
+    month,
+    kind: "settlement",
+    tenancy_id: tenancyId,
+    breakdown: { settlement } as unknown as Json,
+    total_amount: settlement.owedAmount,
+    qr_url: qrUrl,
+    status: "unpaid",
+    paid_at: null,
+  };
+  const { data: saved, error: invoiceError } = await (ownSettlement
+    ? supabase.from("invoices").update(row).eq("id", ownSettlement.id).select("id").single()
+    : supabase.from("invoices").insert(row).select("id").single());
   if (invoiceError || !saved) return { success: false, error: "Không thể lưu hóa đơn quyết toán. Vui lòng thử lại." };
 
-  if (eligibleFees.length > 0) {
-    await supabase.from("extra_fees").update({ invoice_id: saved.id }).in("id", eligibleFees.map((f) => f.id));
+  if (pendingFees.length > 0) {
+    await supabase.from("extra_fees").update({ invoice_id: saved.id }).in("id", pendingFees.map((f) => f.id));
   }
   if (unpaid.length > 0) {
     // Đã trừ vào cọc = coi như đã thu.
@@ -270,13 +267,19 @@ export async function settleTenancy(tenancyId: string, input: SettleInput): Prom
   const { error: tenancyError } = await supabase
     .from("tenancies")
     .update({
-      end_month: month,
+      // Quyết toán không tính kỳ nào → kỳ hóa đơn cuối là kỳ trước; người thuê sau bắt đầu được từ `month`.
+      end_month: addMonths(month, -1),
+      move_out_readings: moveOutReadings,
       move_out_date: input.moveOutDate,
       handover_note: settlement.handoverNote,
       settlement_invoice_id: saved.id,
     })
     .eq("id", tenancyId);
   if (tenancyError) return { success: false, error: "Đã tạo hóa đơn quyết toán nhưng không đóng được lượt thuê — thử lại." };
+
+  // Số đã chuyển vào move_out_readings; xoá dòng kỳ này trở đi để không thành chỉ số của người thuê sau.
+  if (laterMeters?.length) await supabase.from("meter_readings").delete().eq("room_id", roomId).gte("month", month);
+  if (laterWaters?.length) await supabase.from("water_readings").delete().eq("room_id", roomId).gte("month", month);
 
   // Gỡ người thuê khỏi phòng; họ vẫn là thành viên lượt thuê → xem lại được hóa đơn của mình.
   const { data: members } = await supabase.from("tenancy_members").select("user_id").eq("tenancy_id", tenancyId);

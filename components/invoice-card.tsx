@@ -37,9 +37,7 @@ export function InvoiceCard({
   /** true khi trang đã có PaymentPanel (QR lớn ở trên) — QR trong thẻ chỉ còn để bản in có mã. */
   qrOnlyWhenPrinting?: boolean;
 }) {
-  const breakdown = invoice.breakdown as InvoiceBreakdownWithCredits & { settlement?: SettlementBreakdown };
-  const credits = breakdown.credits;
-  const tax = electricityTaxLabel(breakdown);
+  const breakdown = invoice.breakdown as Partial<InvoiceBreakdownWithCredits> & { settlement?: SettlementBreakdown };
   // Hóa đơn quyết toán trả phòng (kind = 'settlement', docs/BILLING.md § 9).
   const settlement = breakdown.settlement;
   const statusLabel = settlement
@@ -62,7 +60,7 @@ export function InvoiceCard({
           </p>
           <h2 className="mt-1 text-xl font-semibold text-neutral-900">{roomName ?? "—"}</h2>
           <p className="mt-0.5 text-sm text-neutral-600">
-            {settlement ? `Kỳ cuối ${formatMonthLabel(invoice.month)} · trả phòng ngày ${formatIsoDate(settlement.moveOutDate)}` : `Tháng ${formatMonthLabel(invoice.month)}`}
+            {settlement ? `Trả phòng ngày ${formatIsoDate(settlement.moveOutDate)}` : `Tháng ${formatMonthLabel(invoice.month)}`}
           </p>
         </div>
         <StatusBadge status={invoice.status as "paid" | "unpaid"}>{statusLabel}</StatusBadge>
@@ -70,21 +68,8 @@ export function InvoiceCard({
 
       <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_auto]">
         <dl className="space-y-2 text-sm">
-          <Row label="Tiền phòng" value={formatVnd(breakdown.basePrice)} />
-          <Row
-            label={`Tiền điện — ${num(breakdown.electricity.consumedKwh)} kWh × ${formatVnd(breakdown.ratesSnapshot.electricityRate)}`}
-            sub={electricityIndexLabel(breakdown.electricity)}
-            value={formatVnd(breakdown.electricity.electricity)}
-          />
-          {tax.amount > 0 && <Row label={tax.label} value={formatVnd(tax.amount)} />}
-          <Row label="Tiền nước" value={formatVnd(breakdown.water.water)} />
-          {breakdown.otherFees?.items?.map((item, i) => (
-            <Row key={`other-${i}`} label={item.name} value={formatVnd(item.amount)} />
-          ))}
-          {breakdown.extraFees.items.map((item, i) => (
-            <Row key={`extra-${i}`} label={item.feeName} value={formatVnd(item.amount)} />
-          ))}
-          {credits && <CreditRows credits={credits} isSettlement={!!settlement} />}
+          {/* Quyết toán từ 2027-01-01 chỉ có khoản admin nhập, không có kỳ cuối tự tính. */}
+          {hasPeriod(breakdown) && <PeriodRows breakdown={breakdown} isSettlement={!!settlement} />}
           {settlement ? (
             <SettlementRows settlement={settlement} />
           ) : (
@@ -108,6 +93,35 @@ export function InvoiceCard({
         )}
       </div>
     </div>
+  );
+}
+
+function hasPeriod(breakdown: Partial<InvoiceBreakdownWithCredits>): breakdown is InvoiceBreakdownWithCredits {
+  return breakdown.electricity !== undefined;
+}
+
+/** Tiền phòng, điện, nước, phụ phí, khoản trừ của một kỳ. */
+function PeriodRows({ breakdown, isSettlement }: { breakdown: InvoiceBreakdownWithCredits; isSettlement: boolean }) {
+  const credits = breakdown.credits;
+  const tax = electricityTaxLabel(breakdown);
+  return (
+    <>
+      <Row label="Tiền phòng" value={formatVnd(breakdown.basePrice)} />
+      <Row
+        label={`Tiền điện — ${num(breakdown.electricity.consumedKwh)} kWh × ${formatVnd(breakdown.ratesSnapshot.electricityRate)}`}
+        sub={electricityIndexLabel(breakdown.electricity)}
+        value={formatVnd(breakdown.electricity.electricity)}
+      />
+      {tax.amount > 0 && <Row label={tax.label} value={formatVnd(tax.amount)} />}
+      <Row label="Tiền nước" value={formatVnd(breakdown.water.water)} />
+      {breakdown.otherFees?.items?.map((item, i) => (
+        <Row key={`other-${i}`} label={item.name} value={formatVnd(item.amount)} />
+      ))}
+      {breakdown.extraFees.items.map((item, i) => (
+        <Row key={`extra-${i}`} label={item.feeName} value={formatVnd(item.amount)} />
+      ))}
+      {credits && <CreditRows credits={credits} isSettlement={isSettlement} />}
+    </>
   );
 }
 
@@ -140,17 +154,19 @@ function CreditRows({ credits, isSettlement }: { credits: CreditsBreakdown; isSe
   );
 }
 
-/** Phần quyết toán: kỳ cuối + khoản bàn giao + nợ cũ − cọc → hoàn lại / còn phải trả. */
+/** Phần quyết toán: khoản admin nhập + nợ cũ − khoản trừ − cọc → hoàn lại / còn phải trả. */
 function SettlementRows({ settlement: st }: { settlement: SettlementBreakdown }) {
   return (
     <>
-      <div className="!mt-4 flex justify-between border-t border-neutral-200 pt-3 font-medium text-neutral-900">
-        <span>Tổng kỳ cuối (tính đủ tháng)</span>
-        <span>{formatVnd(st.finalPeriodTotal)}</span>
-      </div>
+      {st.finalPeriodTotal !== undefined && (
+        <div className="!mt-4 flex justify-between border-t border-neutral-200 pt-3 font-medium text-neutral-900">
+          <span>Tổng kỳ cuối (tính đủ tháng)</span>
+          <span>{formatVnd(st.finalPeriodTotal)}</span>
+        </div>
+      )}
       {st.handoverItems.length > 0 && (
         <>
-          <p className="!mt-4 text-xs font-medium uppercase tracking-wide text-neutral-600">Khoản bàn giao</p>
+          <p className="!mt-4 text-xs font-medium uppercase tracking-wide text-neutral-600">{st.finalPeriodTotal === undefined ? "Các khoản quyết toán" : "Khoản bàn giao"}</p>
           {st.handoverItems.map((item, i) => (
             <Row key={`handover-${i}`} label={item.name} value={formatVnd(item.amount)} />
           ))}
@@ -168,6 +184,9 @@ function SettlementRows({ settlement: st }: { settlement: SettlementBreakdown })
         <span>Tổng phải trả</span>
         <span>{formatVnd(st.totalCharges)}</span>
       </div>
+      {st.creditItems?.map((item, i) => (
+        <Row key={`credit-${i}`} label={`Trừ: ${item.name}`} value={`− ${formatVnd(item.amount)}`} />
+      ))}
       <Row
         label={`Trừ tiền cọc${st.depositMonths ? ` (${st.depositMonths} tháng tiền phòng)` : ""}`}
         value={`− ${formatVnd(st.depositAmount)}`}

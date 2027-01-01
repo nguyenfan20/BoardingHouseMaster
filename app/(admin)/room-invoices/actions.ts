@@ -17,7 +17,7 @@ export async function sendInvoiceToUnseenTenants(invoiceId: string): Promise<{ s
 
   const { data: invoice } = await supabase
     .from("invoices")
-    .select("id, room_id, month, total_amount, status")
+    .select("id, room_id, month, total_amount, status, kind, tenancy_id")
     .eq("id", invoiceId)
     .single();
   if (!invoice) return { success: false, sent: 0, error: "Không tìm thấy hóa đơn." };
@@ -25,8 +25,9 @@ export async function sendInvoiceToUnseenTenants(invoiceId: string): Promise<{ s
     return { success: false, sent: 0, error: "Hóa đơn đã thanh toán, không cần gửi lại." };
   }
 
-  const [{ data: tenants }, { data: seen }] = await Promise.all([
-    supabase.from("users").select("id").eq("room_id", invoice.room_id).eq("role", "tenant"),
+  const [recipients, { data: seen }] = await Promise.all([
+    // Người của lượt thuê trên hóa đơn — kỳ quyết toán có thể đã có người thuê mới ở phòng.
+    invoiceRecipients(supabase, invoice),
     supabase
       .from("notifications")
       .select("user_id")
@@ -35,13 +36,14 @@ export async function sendInvoiceToUnseenTenants(invoiceId: string): Promise<{ s
       .eq("is_read", true),
   ]);
   const seenIds = new Set((seen ?? []).map((n) => n.user_id));
-  const unseen = (tenants ?? []).filter((t) => !seenIds.has(t.id));
+  const unseen = recipients.filter((id) => !seenIds.has(id));
 
-  for (const t of unseen) {
+  for (const userId of unseen) {
     await createNotification({
-      userId: t.id,
+      userId,
       type: "invoice_created",
-      title: `Hóa đơn tháng ${formatMonthLabel(invoice.month)} đã sẵn sàng`,
+      title:
+        invoice.kind === "settlement" ? "Quyết toán trả phòng đã sẵn sàng" : `Hóa đơn tháng ${formatMonthLabel(invoice.month)} đã sẵn sàng`,
       body: `Tổng tiền ${invoice.total_amount.toLocaleString("vi-VN")} đ.`,
       relatedTable: "invoices",
       relatedId: invoice.id,

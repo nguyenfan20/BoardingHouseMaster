@@ -61,7 +61,7 @@ export default async function TenantMeterInputPage() {
           .order("month", { ascending: false })
           .limit(12)
       : Promise.resolve({ data: [] as never[] }),
-    supabase.from("invoices").select("id").eq("room_id", roomId).eq("month", month).maybeSingle(),
+    supabase.from("invoices").select("id").eq("room_id", roomId).eq("month", month).eq("kind", "monthly").maybeSingle(),
   ]);
 
   const meterReadings = allMeterReadings ?? [];

@@ -43,7 +43,7 @@ export default async function AdminDashboardPage() {
     supabase.from("rooms").select("id, name").eq("is_active", true).order("created_at", { ascending: true }),
     supabase.from("billing_config").select("room_id, billing_day"),
     // Không giới hạn: cần đủ mọi (phòng, kỳ) để biết phòng nào chưa có hóa đơn kỳ này.
-    supabase.from("invoices").select("room_id, month"),
+    supabase.from("invoices").select("room_id, month").eq("kind", "monthly"),
     // Không giới hạn: "Còn phải thu" phải cộng cả hóa đơn nợ cũ.
     supabase.from("invoices").select("id, room_id, month, status, total_amount").eq("status", "unpaid"),
     // Chart chỉ cần vài tháng gần nhất.
@@ -103,7 +103,8 @@ export default async function AdminDashboardPage() {
   const kwhByMonth = new Map<string, number>();
   for (const inv of chartInvoices) {
     revenueByMonth.set(inv.month, (revenueByMonth.get(inv.month) ?? 0) + inv.total_amount);
-    const kwh = (inv.breakdown as unknown as InvoiceBreakdown).electricity.consumedKwh;
+    // Hóa đơn quyết toán không có phần điện (docs/BILLING.md § 9).
+    const kwh = (inv.breakdown as unknown as Partial<InvoiceBreakdown>).electricity?.consumedKwh ?? 0;
     kwhByMonth.set(inv.month, (kwhByMonth.get(inv.month) ?? 0) + kwh);
   }
   const latestInvoices = chartInvoices.filter((inv) => inv.month === latestMonth);

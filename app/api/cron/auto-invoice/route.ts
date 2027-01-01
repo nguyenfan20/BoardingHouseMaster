@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { normalizeBillingDay, billingMonthFor, vietnamToday } from "@/lib/billing/billing-cycle";
 import { calculateInvoice } from "@/lib/billing/generate-invoice";
-import { applyCredits } from "@/lib/billing/credits";
+import { applyCredits, rowsOfTenancy } from "@/lib/billing/credits";
 import { loadCreditsContext } from "@/lib/invoice-credits";
 import { buildInvoiceInput, selectEligibleExtraFees, toExtraFeeItems } from "@/lib/billing/build-invoice-input";
 import { buildTransferContent, buildVietQrUrl } from "@/lib/vietqr";
@@ -92,7 +92,7 @@ export async function GET(request: Request) {
   const tenancyByRoomId = new Map((activeTenancies ?? []).map((t) => [t.room_id, t]));
 
   // 2) Lấy danh sách hóa đơn đã có để kiểm tra trùng
-  const { data: existingInvoices } = await supabase.from("invoices").select("room_id, month, status");
+  const { data: existingInvoices } = await supabase.from("invoices").select("room_id, month, status").eq("kind", "monthly");
   const invoiceMap = new Map((existingInvoices ?? []).map((inv) => [`${inv.room_id}:${inv.month}`, inv]));
 
   // 3) Lấy thông tin ngân hàng để tạo QR
@@ -144,14 +144,14 @@ export async function GET(request: Request) {
           supabase.from("water_readings").select("*").eq("room_id", room.id).eq("month", month).maybeSingle(),
           supabase
             .from("extra_fees")
-            .select("id, fee_name, amount, note, status, month, invoice_id")
+            .select("id, fee_name, amount, note, status, month, invoice_id, tenancy_id")
             .eq("room_id", room.id)
             .eq("status", "approved")
             .lte("month", month),
-          supabase.from("invoices").select("id, month, status").eq("room_id", room.id),
+          supabase.from("invoices").select("id, month, status, kind").eq("room_id", room.id),
         ]);
 
-      const eligibleFees = selectEligibleExtraFees(allApprovedFees ?? [], roomInvoices ?? [], month);
+      const eligibleFees = selectEligibleExtraFees(rowsOfTenancy(allApprovedFees ?? [], tenancy.id), roomInvoices ?? [], month);
       const built = buildInvoiceInput({
         room,
         config,
@@ -188,7 +188,7 @@ export async function GET(request: Request) {
       // ── Lưu hóa đơn ──
       const { data: savedInvoice, error: saveError } = await supabase
         .from("invoices")
-        .upsert(
+        .insert(
           {
             room_id: room.id,
             month,
@@ -199,8 +199,7 @@ export async function GET(request: Request) {
             kind: "monthly",
             status: nothingToPay ? "paid" : "unpaid",
             paid_at: nothingToPay ? new Date().toISOString() : null,
-          },
-          { onConflict: "room_id,month" }
+          }
         )
         .select("id")
         .single();

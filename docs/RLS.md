@@ -123,6 +123,13 @@ Chỉ số cũ của kỳ đầu lượt thuê nằm ở kỳ của người tr�
 `/meter-input` và `submitTenantReadings` lấy "chỉ số mới kỳ trước" bằng service role
 (`lib/people.ts → getPreviousNewIndexes`), chỉ trả về con số.
 
+## Thay đổi (migration 0013)
+
+- `invoices` SELECT: hóa đơn **tháng** theo `tenant_can_see_room_month`; hóa đơn **quyết toán** chỉ thành viên
+  lượt thuê đó (kỳ quyết toán có thể trùng kỳ đầu của người thuê sau).
+- `extra_fees` SELECT: theo thành viên lượt thuê (`tenancy_id`); dòng cũ `tenancy_id` null theo phòng + kỳ.
+  `tenancy_id` do trigger gán, không nhận từ client.
+
 ## `invoice_credits` (migration 0012)
 
 - SELECT: admin tất cả; tenant các kỳ trong lượt thuê của mình (`tenant_can_see_room_month`).
