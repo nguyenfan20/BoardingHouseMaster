@@ -41,7 +41,6 @@ xem RLS.md § Lưu ý triển khai).
   được), insert `room_invites` với `expires_at = now() + 7 ngày`, trả về URL đầy đủ
   `/register?token=...` để admin copy/gửi cho tenant.
 - `revokeRoomInvite(inviteId)` — set `revoked_at = now()` (chỉ khi chưa `used_at`).
-- `listRoomInvites(roomId)` — danh sách link của phòng kèm trạng thái (xem docs/SCHEMA.md).
 
 ## Đăng ký qua link (`app/register/actions.ts`, public — không cần đăng nhập)
 - `getInviteByToken(token)` — dùng service-role client, trả về `{ valid, room, reason? }`.
@@ -70,7 +69,7 @@ xem RLS.md § Lưu ý triển khai).
 
 ## Admin — Extra fees duyệt (`app/(admin)/extra-fees-review/actions.ts`)
 - `listPendingExtraFees()`
-- `reviewExtraFee(id, decision: 'approved' | 'rejected')` — update status/reviewed_by/reviewed_at
+- `reviewExtraFee(id, decision: 'approved' | 'rejected', amount?)` — duyệt bắt buộc có `amount`; update status/reviewed_by/reviewed_at
   + gọi `createNotification(...)` (xem NOTIFICATIONS.md).
 - `createExtraFeeAsAdmin(input)` — tạo thẳng `status = 'approved'`.
 

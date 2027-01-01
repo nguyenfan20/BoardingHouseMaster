@@ -29,7 +29,7 @@ export function AdminMobileMenu({ userName, badges }: { userName?: string; badge
       {open && (
         <>
           <div className="fixed inset-0 z-20 bg-neutral-900/30" onClick={() => setOpen(false)} />
-          <div className="fixed inset-y-0 left-0 z-30 flex w-64 flex-col bg-white p-4 shadow-sm">
+          <div className="fixed inset-y-0 left-0 z-30 flex w-64 flex-col overflow-y-auto bg-white p-4 shadow-sm">
             <div className="mb-6 px-3 text-base font-semibold text-neutral-900">86A Nguyễn Duy</div>
             <AdminNav onNavigate={() => setOpen(false)} badges={badges} />
             <div className="mt-auto space-y-1 border-t border-neutral-200 pt-4">

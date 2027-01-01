@@ -19,6 +19,20 @@ Format mỗi entry:
 
 ---
 
+## 2027-01-01 — Sidebar cố định, thu gọn màn hình quản lý, phụ phí phải có số tiền khi duyệt
+
+- Sidebar quản lý `sticky h-screen`, tự cuộn khi menu dài; header dính trên cùng (nút menu ở điện thoại luôn bấm được). Trước đó sidebar giãn theo chiều cao trang, "Đăng xuất" nằm tận cuối.
+- Thu gọn: Tổng quan bỏ 3 ô số trùng với "Việc cần làm", mỗi nhóm hiện tối đa 4 dòng; Chốt tháng giảm khoảng trống; Cấu hình tính tiền thành bảng so sánh; form cấu hình phòng và trang Ngân hàng chia 2 cột; danh sách ngân hàng chỉ mở khi bấm vào ô tìm.
+- Trang Gửi xe gồm cả đăng ký sắp tới và đã qua (trước chỉ có lịch sử).
+- Duyệt phụ phí bắt buộc nhập số tiền (chặn ở cả nút và Server Action, `reviewExtraFee` trả `{ success, error }`).
+- Danh sách phòng: phòng trống không còn báo "Thiếu" chỉ số. Chữ hiển thị "tenant" ở các màn hình đổi thành "người thuê".
+- Trang chủ người thuê lấy tháng theo giờ VN. Xoá `lib/supabase/client.ts`, `listRoomInvites` (không nơi nào dùng). `scripts/create-admin.mjs` bắt buộc truyền email, mật khẩu.
+
+**Vì sao:** các màn hình dài kéo sidebar dài theo; phụ phí duyệt không có số tiền bị bỏ qua khi tính hóa đơn nên mất khoản thu mà không báo.
+**File liên quan:** `components/{admin-shell,admin-mobile-menu}.tsx`, `app/(admin)/{dashboard,closing,billing-config,bank-info,parking-requests,extra-fees-review,room-invoices,rooms}/*`, `app/(tenant)/invoices/page.tsx`, `scripts/create-admin.mjs`.
+
+---
+
 ## 2027-01-01 — Người mới có hóa đơn trong tháng quyết toán; xoá phòng + trang Lịch sử
 
 - Người thuê mới bắt đầu được từ chính kỳ quyết toán của người cũ: hóa đơn tháng và hóa đơn quyết toán cùng phòng + kỳ (index một phần thay UNIQUE (room_id, month)), không dùng upsert nữa.

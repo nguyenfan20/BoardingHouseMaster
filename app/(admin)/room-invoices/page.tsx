@@ -99,7 +99,7 @@ export default async function AdminInvoicesPage({
           description={
             isFiltered
               ? "Thử chọn kỳ khác, “Mọi kỳ” hoặc bỏ lọc trạng thái/phòng."
-              : "Hóa đơn tạo từ trang từng phòng hoặc tự động theo ngày chốt sẽ hiện ở đây."
+              : "Hóa đơn tạo ở Chốt tháng hoặc trang từng phòng sẽ hiện ở đây."
           }
         />
       ) : (

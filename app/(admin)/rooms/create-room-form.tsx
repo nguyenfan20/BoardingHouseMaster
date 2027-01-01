@@ -88,7 +88,7 @@ export function CreateRoomForm() {
         <Checkbox
           id="allowTenantMeterInput"
           name="allowTenantMeterInput"
-          label="Cho tenant tự nhập chỉ số điện/nước"
+          label="Cho người thuê tự nhập chỉ số điện/nước"
           description="Tắt thì chỉ quản lý nhập chỉ số (ở Chốt tháng hoặc trang phòng)."
         />
       </div>

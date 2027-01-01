@@ -19,7 +19,7 @@ const ROOM_TYPE_LABEL_VI: Record<string, string> = {
 
 export default async function AdminRoomsPage() {
   const supabase = await createClient();
-  const [{ data: rooms }, { data: configs }, { data: tenants }, { data: meters }, { data: waters }, { data: invoices }] =
+  const [{ data: rooms }, { data: configs }, { data: tenants }, { data: meters }, { data: waters }, { data: invoices }, { data: tenancies }] =
     await Promise.all([
       supabase.from("rooms").select("*").is("deleted_at", null).order("created_at", { ascending: true }),
       supabase.from("billing_config").select("room_id, billing_day, has_dual_meter, water_calc_type"),
@@ -28,8 +28,10 @@ export default async function AdminRoomsPage() {
       supabase.from("meter_readings").select("room_id, month, meter_type").gte("month", threeMonthsAgo()),
       supabase.from("water_readings").select("room_id, month").gte("month", threeMonthsAgo()),
       supabase.from("invoices").select("id, room_id, month, status").eq("kind", "monthly").gte("month", threeMonthsAgo()),
+      supabase.from("tenancies").select("room_id, start_month").is("end_month", null),
     ]);
 
+  const startByRoom = new Map((tenancies ?? []).map((t) => [t.room_id, t.start_month]));
   const configByRoom = new Map((configs ?? []).map((c) => [c.room_id, c]));
 
   const rows = (rooms ?? []).map((room) => {
@@ -43,7 +45,10 @@ export default async function AdminRoomsPage() {
     const waterOk =
       config?.water_calc_type !== "per_m3" || (waters ?? []).some((w) => w.room_id === room.id && w.month === month);
     const invoice = (invoices ?? []).find((inv) => inv.room_id === room.id && inv.month === month);
-    return { ...room, config, month, names, readingsOk: meterOk && waterOk, invoice };
+    // Phòng trống hoặc chưa tới kỳ đầu thì không có gì để chốt (cùng quy tắc với Chốt tháng).
+    const start = startByRoom.get(room.id);
+    const billable = room.is_active && month !== null && start !== undefined && month >= start;
+    return { ...room, billable, config, month, names, readingsOk: meterOk && waterOk, invoice };
   });
   // Phòng đang hoạt động lên trước; phòng ngưng xuống cuối.
   rows.sort((a, b) => Number(b.is_active) - Number(a.is_active));
@@ -103,7 +108,7 @@ export default async function AdminRoomsPage() {
             {
               header: "Chỉ số kỳ này",
               cell: (room) =>
-                !room.is_active || !room.month ? (
+                !room.billable ? (
                   "—"
                 ) : room.readingsOk ? (
                   <StatusBadge status="active">Đã có</StatusBadge>
@@ -114,12 +119,12 @@ export default async function AdminRoomsPage() {
             {
               header: "Hóa đơn kỳ này",
               cell: (room) =>
-                !room.is_active || !room.month ? (
+                !room.billable ? (
                   "—"
                 ) : room.invoice ? (
                   <StatusBadge status={room.invoice.status as "paid" | "unpaid"} />
                 ) : (
-                  <span className="text-neutral-500">Chưa tạo · {formatMonthLabel(room.month)}</span>
+                  <span className="text-neutral-500">Chưa tạo · {formatMonthLabel(room.month!)}</span>
                 ),
             },
             { header: "Ngày chốt", cell: (room) => (room.config ? `Ngày ${room.config.billing_day}` : "—") },

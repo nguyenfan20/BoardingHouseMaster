@@ -268,7 +268,7 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
           return (
             <li
               key={row.roomId}
-              className="grid gap-4 rounded-xl border border-neutral-200 bg-white p-4 lg:grid-cols-[minmax(8rem,1fr)_minmax(16rem,2.2fr)_5rem_8rem_7rem_7.5rem] lg:items-start"
+              className="grid gap-4 rounded-xl border border-neutral-200 bg-white p-4 lg:gap-y-0 lg:px-4 lg:pb-1 lg:pt-3 lg:grid-cols-[minmax(8rem,1fr)_minmax(16rem,2.2fr)_5rem_8rem_7rem_7.5rem] lg:items-start"
             >
               {/* Phòng + kỳ (+ trạng thái ở mobile) */}
               <div className="flex items-start justify-between gap-2 lg:block">
@@ -408,7 +408,7 @@ export function ClosingBoard({ rows }: { rows: ClosingRow[] }) {
                   )}
                 >
                   <span aria-hidden className="transition-transform duration-150 group-open:rotate-90">›</span>
-                  Khoản trừ cho tenant
+                  Khoản trừ cho người thuê
                   {row.credits.length > 0 && ` (${row.credits.length})`}
                 </summary>
                 <div className="mt-2">

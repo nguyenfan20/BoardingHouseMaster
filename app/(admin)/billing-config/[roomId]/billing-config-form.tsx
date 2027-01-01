@@ -94,9 +94,10 @@ export function BillingConfigForm({ roomId, config }: { roomId: string; config: 
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
+      <div className="grid gap-6 lg:grid-cols-2">
       {/* ── Tiền điện ────────────────────────────────────── */}
       <Card as="section" className="space-y-4">
-        <CardHeader title="1. Tiền điện" className="mb-0" />
+        <CardHeader title="Tiền điện" className="mb-0" />
         <MoneyInput
           id="electricityRate"
           name="electricityRate"
@@ -138,7 +139,7 @@ export function BillingConfigForm({ roomId, config }: { roomId: string; config: 
 
       {/* ── Tiền nước ────────────────────────────────────── */}
       <Card as="section" className="space-y-4">
-        <CardHeader title="2. Tiền nước" className="mb-0" />
+        <CardHeader title="Tiền nước" className="mb-0" />
         <Select
           id="waterCalcType"
           name="waterCalcType"
@@ -149,11 +150,13 @@ export function BillingConfigForm({ roomId, config }: { roomId: string; config: 
         <MoneyInput id="waterRate" name="waterRate" label="Đơn giá nước" defaultValue={config.water_rate} required />
       </Card>
 
+      </div>
+
       {/* ── Chi phí khác (cố định hàng tháng) ─────────────── */}
       <Card as="section" className="space-y-4">
         <CardHeader
           className="mb-0"
-          title="3. Chi phí khác (cố định hàng tháng)"
+          title="Chi phí khác (cố định hàng tháng)"
           description="Các khoản phí cố định sẽ được tự động cộng vào hóa đơn mỗi tháng (rác, wifi, dịch vụ,...)."
           action={
             <span className="text-sm font-semibold text-brand-700">
@@ -243,11 +246,12 @@ export function BillingConfigForm({ roomId, config }: { roomId: string; config: 
         )}
       </Card>
 
+      <div className="grid gap-6 lg:grid-cols-2">
       {/* ── Ngày chốt tiền ────────────────────────────────── */}
       <Card as="section" className="space-y-4">
         <CardHeader
           className="mb-0"
-          title="4. Ngày chốt tiền / lập hóa đơn"
+          title="Ngày chốt tiền / lập hóa đơn"
           description="Ngày trong tháng mà phòng này được chốt chỉ số và lập hóa đơn (1–31). Trước ngày này, hóa đơn mặc định vẫn là kỳ của tháng trước; từ ngày này trở đi, Tổng quan sẽ nhắc tạo hóa đơn cho phòng."
         />
         <Input
@@ -270,10 +274,12 @@ export function BillingConfigForm({ roomId, config }: { roomId: string; config: 
           id="allowTenantMeterInput"
           name="allowTenantMeterInput"
           defaultChecked={config.allow_tenant_meter_input}
-          label="Cho phép tenant tự nhập chỉ số điện/nước"
-          description="Tắt thì tenant không thấy trang nhập chỉ số; admin vẫn nhập được ở mục “Chỉ số điện / nước” trong trang chi tiết phòng."
+          label="Cho phép người thuê tự nhập chỉ số điện/nước"
+          description="Tắt thì người thuê không thấy trang nhập chỉ số; bạn vẫn nhập được ở mục “Chỉ số điện / nước” trong trang chi tiết phòng."
         />
       </Card>
+
+      </div>
 
       {error && <p className="text-sm text-error-600">{error}</p>}
 

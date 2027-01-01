@@ -34,8 +34,8 @@ export function RoomActiveToggle({ roomId, roomName, isActive }: { roomId: strin
         title={isActive ? `Ngưng ${roomName}?` : `Mở lại ${roomName}?`}
         description={
           isActive
-            ? "Phòng ngưng sẽ ẩn khỏi Tổng quan, Chốt tháng và không được tạo hóa đơn tự động. Hóa đơn cũ vẫn giữ nguyên. Có thể mở lại bất cứ lúc nào."
-            : "Phòng sẽ hiện lại ở Tổng quan, Chốt tháng và được tạo hóa đơn tự động theo ngày chốt."
+            ? "Phòng ngưng sẽ ẩn khỏi Tổng quan, Chốt tháng và không lập hóa đơn. Hóa đơn cũ vẫn giữ nguyên. Có thể mở lại bất cứ lúc nào."
+            : "Phòng sẽ hiện lại ở Tổng quan, Chốt tháng."
         }
         confirmLabel={isActive ? "Ngưng phòng" : "Mở lại"}
         tone={isActive ? "danger" : "primary"}

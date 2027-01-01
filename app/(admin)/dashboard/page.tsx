@@ -10,6 +10,8 @@ import { FOCUS_RING } from "@/components/ui/styles";
 import type { InvoiceBreakdown } from "@/lib/billing/types";
 
 const CHART_MONTHS = 6;
+/** Mỗi nhóm "Việc cần làm" chỉ hiện vài dòng đầu, còn lại xem ở trang riêng. */
+const TODO_LIMIT = 4;
 
 /** `n` tháng liên tiếp kết thúc ở `endMonth` (YYYY-MM-01), cũ → mới. */
 function monthsEndingAt(endMonth: string, n: number): string[] {
@@ -36,7 +38,7 @@ export default async function AdminDashboardPage() {
     { data: unpaidRows },
     { data: recentInvoices },
     { data: pendingFees, count: pendingFeeCount },
-    { data: parkingRequests },
+    { data: parkingRequests, count: parkingCount },
     { data: activeTenancies },
   ] = await Promise.all([
     getCurrentProfile(),
@@ -57,13 +59,13 @@ export default async function AdminDashboardPage() {
       .select("id, fee_name, room_id, month", { count: "exact" })
       .in("status", ["pending", "declared"])
       .order("created_at", { ascending: true })
-      .limit(3),
+      .limit(TODO_LIMIT),
     supabase
       .from("parking_requests")
-      .select("id, plate_number, scheduled_at, note, room_id")
+      .select("id, plate_number, scheduled_at, note, room_id", { count: "exact" })
       .gte("scheduled_at", nowIso)
       .order("scheduled_at", { ascending: true })
-      .limit(10),
+      .limit(5),
     supabase.from("tenancies").select("room_id, start_month").is("end_month", null),
   ]);
   const tenancyStartByRoomId = new Map((activeTenancies ?? []).map((t) => [t.room_id, t.start_month]));
@@ -111,12 +113,6 @@ export default async function AdminDashboardPage() {
   const paidAmount = latestInvoices.filter((i) => i.status === "paid").reduce((sum, i) => sum + i.total_amount, 0);
   const totalAmount = latestInvoices.reduce((sum, i) => sum + i.total_amount, 0);
   const paidPct = totalAmount > 0 ? Math.round((paidAmount / totalAmount) * 100) : 0;
-
-  const stats = [
-    { label: "Phòng đang hoạt động", value: (rooms?.length ?? 0).toLocaleString("vi-VN"), href: "/rooms" },
-    { label: "Phụ phí chờ duyệt", value: (pendingFeeCount ?? 0).toLocaleString("vi-VN"), href: "/extra-fees-review" },
-    { label: "Phòng cần tạo hóa đơn", value: dueRooms.length.toLocaleString("vi-VN"), href: "/closing" },
-  ];
 
   const firstName = profileResult?.profile.full_name?.trim().split(/\s+/).pop();
 
@@ -171,7 +167,7 @@ export default async function AdminDashboardPage() {
       <Card as="section" id="viec-can-lam" className="scroll-mt-4">
         <CardHeader
           title="Việc cần làm"
-          description="Kỳ hóa đơn tính theo ngày chốt riêng của từng phòng (đổi ở Cấu hình tính tiền)."
+          description="Kỳ hóa đơn tính theo ngày chốt riêng của từng phòng (đổi ở trang phòng, tab Cấu hình)."
         />
         {todoCount === 0 ? (
           <div className="flex flex-col items-center gap-3 py-6 text-center">
@@ -182,8 +178,13 @@ export default async function AdminDashboardPage() {
           </div>
         ) : (
           <div className="grid gap-4 lg:grid-cols-3">
-            <TodoGroup title="Cần tạo hóa đơn" count={dueRooms.length} empty="Mọi phòng đã có hóa đơn kỳ hiện tại.">
-              {dueRooms.map((room) => (
+            <TodoGroup
+              title="Cần tạo hóa đơn"
+              count={dueRooms.length}
+              empty="Mọi phòng đã có hóa đơn kỳ hiện tại."
+              footer={dueRooms.length > TODO_LIMIT && <MoreLink href="/closing">Chốt tháng cả {dueRooms.length} phòng →</MoreLink>}
+            >
+              {dueRooms.slice(0, TODO_LIMIT).map((room) => (
                 <TodoRow
                   key={room.id}
                   title={room.name}
@@ -199,9 +200,7 @@ export default async function AdminDashboardPage() {
               empty="Không có phụ phí chờ duyệt."
               footer={
                 (pendingFeeCount ?? 0) > (pendingFees?.length ?? 0) && (
-                  <Link href="/extra-fees-review" className={cn(LINK, "text-sm")}>
-                    Xem tất cả {pendingFeeCount} phụ phí →
-                  </Link>
+                  <MoreLink href="/extra-fees-review">Xem tất cả {pendingFeeCount} phụ phí →</MoreLink>
                 )
               }
             >
@@ -215,8 +214,17 @@ export default async function AdminDashboardPage() {
               ))}
             </TodoGroup>
 
-            <TodoGroup title="Hóa đơn quá hạn" count={overdueInvoices.length} empty="Không có hóa đơn quá hạn.">
-              {overdueInvoices.slice(0, 5).map((inv) => (
+            <TodoGroup
+              title="Hóa đơn quá hạn"
+              count={overdueInvoices.length}
+              empty="Không có hóa đơn quá hạn."
+              footer={
+                overdueInvoices.length > TODO_LIMIT && (
+                  <MoreLink href="/room-invoices?month=all&status=unpaid">Xem hóa đơn chưa thu →</MoreLink>
+                )
+              }
+            >
+              {overdueInvoices.slice(0, TODO_LIMIT).map((inv) => (
                 <TodoRow
                   key={inv.id}
                   title={roomNameById.get(inv.room_id) ?? "Phòng đã xoá"}
@@ -228,22 +236,6 @@ export default async function AdminDashboardPage() {
           </div>
         )}
       </Card>
-
-      <div className="grid grid-cols-3 gap-3 sm:gap-4">
-        {stats.map((stat) => (
-          <Link
-            key={stat.label}
-            href={stat.href}
-            className={cn(
-              "rounded-xl border border-neutral-200 bg-white p-3 transition-colors duration-150 ease-out hover:border-brand-200 sm:p-6",
-              FOCUS_RING
-            )}
-          >
-            <p className="text-xs text-neutral-600 sm:text-sm">{stat.label}</p>
-            <p className="mt-2 text-2xl font-semibold text-neutral-900 sm:text-3xl">{stat.value}</p>
-          </Link>
-        ))}
-      </div>
 
       {/* Chart: doanh thu, điện tiêu thụ, tiến độ thu tiền */}
       <div className="grid gap-4 lg:grid-cols-3">
@@ -298,11 +290,11 @@ export default async function AdminDashboardPage() {
       {/* Đăng ký gửi xe của tenant — để admin sắp xếp chỗ trước */}
       <Card as="section">
         <CardHeader
-          title="Đăng ký ra xe buổi sáng"
-          description="Tenant đăng ký biển số và thời gian đi xe ở trang Xe đi của họ. Đăng ký đã qua giờ hẹn chuyển sang trang Lịch sử đăng ký."
+          title="Xe sắp đi"
+          description="Người thuê đăng ký trước biển số và giờ xe đi để bạn sắp chỗ."
           action={
             <Link href="/parking-requests" className={cn(LINK, "text-sm")}>
-              Xem lịch sử →
+              {(parkingCount ?? 0) > (parkingRequests?.length ?? 0) ? `Xem tất cả ${parkingCount} →` : "Xem tất cả →"}
             </Link>
           }
         />
@@ -332,6 +324,14 @@ export default async function AdminDashboardPage() {
         )}
       </Card>
     </div>
+  );
+}
+
+function MoreLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className={cn(LINK, "inline-flex min-h-10 items-center text-sm")}>
+      {children}
+    </Link>
   );
 }
 

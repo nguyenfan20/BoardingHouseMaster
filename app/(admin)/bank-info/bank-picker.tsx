@@ -20,6 +20,7 @@ export function BankPicker({
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [open, setOpen] = useState(false);
   const listId = useId();
   const results = useMemo(() => searchBanks(query), [query]);
 
@@ -27,10 +28,16 @@ export function BankPicker({
     onChange(bank.bin);
     setQuery("");
     setActive(0);
+    setOpen(false);
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "ArrowDown") {
+    if (e.key === "Escape") {
+      setOpen(false);
+    } else if (!open && (e.key === "ArrowDown" || e.key === "Enter")) {
+      e.preventDefault(); // danh sách đang đóng: mở ra, không submit form
+      setOpen(true);
+    } else if (e.key === "ArrowDown") {
       e.preventDefault();
       setActive((i) => Math.min(i + 1, results.length - 1));
     } else if (e.key === "ArrowUp") {
@@ -43,7 +50,13 @@ export function BankPicker({
   }
 
   return (
-    <div className="space-y-1.5">
+    // Danh sách chỉ mở khi đang dùng ô tìm — để mở sẵn thì trang dài thêm ~230px.
+    <div
+      className="space-y-1.5"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
       <label htmlFor={`${listId}-search`} className="block text-sm font-medium text-neutral-900">
         Ngân hàng
       </label>
@@ -51,20 +64,23 @@ export function BankPicker({
         id={`${listId}-search`}
         type="search"
         role="combobox"
-        aria-expanded
+        aria-expanded={open}
         aria-controls={listId}
-        aria-activedescendant={results[active] ? `${listId}-${results[active].bin}` : undefined}
+        aria-activedescendant={open && results[active] ? `${listId}-${results[active].bin}` : undefined}
         autoComplete="off"
         placeholder="Tìm theo tên, VD: vietcom, techcom, MB…"
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
           setActive(0);
+          setOpen(true);
         }}
+        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
         onKeyDown={handleKeyDown}
         className={FIELD}
       />
-      <ul
+      {open && <ul
         id={listId}
         role="listbox"
         aria-label="Danh sách ngân hàng"
@@ -74,7 +90,11 @@ export function BankPicker({
           <li role="option" aria-selected={value === legacyCode}>
             <button
               type="button"
-              onClick={() => onChange(legacyCode)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onChange(legacyCode);
+                setOpen(false);
+              }}
               className={cn(
                 "flex min-h-10 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-sm",
                 FOCUS_RING,
@@ -93,6 +113,7 @@ export function BankPicker({
             <li key={bank.bin} id={`${listId}-${bank.bin}`} role="option" aria-selected={selected}>
               <button
                 type="button"
+                onMouseDown={(e) => e.preventDefault()} // Safari không focus nút khi bấm → onBlur sẽ đóng danh sách trước onClick
                 onClick={() => choose(bank)}
                 className={cn(
                   "flex min-h-10 w-full items-center justify-between gap-3 rounded-xl px-3 py-1.5 text-left text-sm transition-colors duration-150 ease-out",
@@ -109,7 +130,7 @@ export function BankPicker({
             </li>
           );
         })}
-      </ul>
+      </ul>}
     </div>
   );
 }

@@ -21,7 +21,7 @@ export interface CreditRow {
   amount: number;
 }
 
-const QUICK = ["Tenant ứng tiền sửa chữa", "Tenant mua đồ cho phòng", "Hoàn tiền"];
+const QUICK = ["Ứng tiền sửa chữa", "Mua đồ cho phòng", "Hoàn tiền"];
 const vnd = (n: number) => `${n.toLocaleString("vi-VN")} đ`;
 
 export function CreditsEditor({
@@ -150,7 +150,7 @@ export function CreditsEditor({
           <div className="min-w-0 flex-1">
             <Input
               aria-label="Tên khoản trừ"
-              placeholder="Khoản quản lý thiếu tenant"
+              placeholder="Khoản quản lý thiếu người thuê"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />

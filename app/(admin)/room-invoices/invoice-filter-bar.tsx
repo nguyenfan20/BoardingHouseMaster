@@ -30,8 +30,8 @@ export function InvoiceFilterBar({
   const go = (next: InvoiceFilters) => router.push(`/room-invoices${invoiceFiltersQuery(next, latestMonth)}`);
 
   return (
-    <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2 sm:max-w-xl">
+    <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
+      <div className="grid gap-3 sm:grid-cols-2 sm:max-w-xl lg:w-[28rem]">
         <Select
           id="filter-month"
           label="Kỳ"

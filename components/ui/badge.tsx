@@ -33,7 +33,7 @@ export const STATUS_LABEL_VI: Record<BadgeStatus, string> = {
   paid: "Đã thanh toán",
   active: "Còn hiệu lực",
   pending: "Chờ duyệt",
-  declared: "Tenant khai báo",
+  declared: "Người thuê khai báo",
   unpaid: "Chưa thanh toán",
   used: "Đã dùng",
   rejected: "Từ chối",
