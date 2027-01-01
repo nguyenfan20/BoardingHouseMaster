@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  autoInvoiceMonths,
   billingCycleDate,
   billingMonthFor,
   invoiceDueDate,
@@ -139,5 +140,24 @@ describe("missedBillingMonth", () => {
   it("không báo khi đã có hóa đơn hoặc kỳ đó trước lượt thuê", () => {
     expect(missedBillingMonth({ billingDay: 1, startMonth: "2026-08-01", hasInvoice: (m) => m === "2026-12-01" }, today)).toBeNull();
     expect(missedBillingMonth({ billingDay: 1, startMonth: "2027-01-01", hasInvoice: none }, today)).toBeNull();
+  });
+});
+
+describe("autoInvoiceMonths", () => {
+  it("lấy cả kỳ bị sót và kỳ đang chốt, cũ trước", () => {
+    expect(autoInvoiceMonths({ billingDay: 1, startMonth: "2026-08-01", hasInvoice: () => false }, new Date(2027, 0, 1))).toEqual([
+      "2026-12-01",
+      "2027-01-01",
+    ]);
+  });
+  it("sang tháng mới nhưng chưa tới ngày chốt vẫn lập kỳ tháng trước", () => {
+    expect(
+      autoInvoiceMonths({ billingDay: 15, startMonth: "2026-08-01", hasInvoice: (m) => m === "2026-11-01" }, new Date(2027, 0, 3))
+    ).toEqual(["2026-12-01"]);
+  });
+  it("chưa tới kỳ đầu hoặc đã đủ hóa đơn thì không có kỳ nào", () => {
+    const today = new Date(2027, 0, 1);
+    expect(autoInvoiceMonths({ billingDay: 1, startMonth: "2027-02-01", hasInvoice: () => false }, today)).toEqual([]);
+    expect(autoInvoiceMonths({ billingDay: 1, startMonth: "2026-08-01", hasInvoice: () => true }, today)).toEqual([]);
   });
 });

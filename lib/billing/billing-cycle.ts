@@ -48,6 +48,14 @@ export function missedBillingMonth(
   return previous >= input.startMonth && !input.hasInvoice(previous) ? previous : null;
 }
 
+/** Các kỳ chưa có hóa đơn mà việc tự lập hóa đơn cần xét: kỳ liền trước bị sót rồi tới kỳ đang chốt. */
+export function autoInvoiceMonths(input: Parameters<typeof missedBillingMonth>[0], today = vietnamToday()): string[] {
+  const missed = missedBillingMonth(input, today);
+  const current = billingMonthFor(input.billingDay, today);
+  const currentDue = current >= input.startMonth && !input.hasInvoice(current);
+  return [...(missed ? [missed] : []), ...(currentDue ? [current] : [])];
+}
+
 /**
  * Ngày chốt của kỳ hiện tại (để hiển thị "đã tới ngày chốt từ ...").
  * Nếu tháng không có đủ ngày (VD: tháng 2 chỉ có 28/29 ngày), dùng ngày cuối tháng.

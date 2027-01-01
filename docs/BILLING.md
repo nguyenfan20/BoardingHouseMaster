@@ -214,6 +214,9 @@ Tenant: ô "chỉ số cũ" tự điền bằng `previousNewIndex` và khoá l�
 `missedBillingMonth` trả kỳ LIỀN TRƯỚC kỳ đang chốt nếu lượt thuê đang ở đã bắt đầu từ kỳ đó mà chưa có hóa
 đơn tháng. Tổng quan nhắc ở "Cần tạo hóa đơn"; lập bằng cách chọn lại tháng ở trang phòng, tab Kỳ này.
 
+Cron `/api/cron/auto-invoice` (mỗi ngày 7:00 giờ VN) xét `autoInvoiceMonths` = kỳ bị sót + kỳ đang chốt, kỳ nào
+đủ chỉ số thì lập và báo người thuê + quản lý. Không tự lập kỳ cũ nếu còn phần trừ dư mà kỳ sau đã có hóa đơn.
+
 ## 7d. Hóa đơn quá hạn
 
 Schema không có cột hạn thanh toán. Quy ước: hóa đơn **quá hạn** khi còn `unpaid` mà phòng đã

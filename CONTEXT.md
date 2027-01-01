@@ -27,12 +27,13 @@ Format mỗi entry:
 - Duyệt phụ phí bắt buộc nhập số tiền (chặn ở cả nút và Server Action, `reviewExtraFee` trả `{ success, error }`).
 - Danh sách phòng: phòng trống không còn báo "Thiếu" chỉ số. Chữ hiển thị "tenant" ở các màn hình đổi thành "người thuê".
 - Tổng quan nhắc kỳ liền trước chưa lập hóa đơn (`missedBillingMonth`): Chốt tháng chỉ hiện kỳ hiện tại nên quên một kỳ là không thấy nữa.
+- Việc tự lập hóa đơn (cron) lập cả kỳ bị trễ: kỳ đang chốt và kỳ liền trước, hễ đủ chỉ số là lập, không còn bỏ qua khi đã sang tháng mới. Báo đúng thành viên lượt thuê và báo quản lý. Bắt buộc có biến `CRON_SECRET` trên Vercel.
 - Quyết toán 0 đ chờ hoàn cọc không tính là "còn nợ"; danh sách hóa đơn ghi "Chờ/Đã quyết toán".
 - Chốt tháng không còn tràn ngang ở màn hình 1024–1240px, ô chỉ số không bị bóp.
 - Trang chủ người thuê lấy tháng theo giờ VN. Xoá `lib/supabase/client.ts`, `listRoomInvites` (không nơi nào dùng). `scripts/create-admin.mjs` bắt buộc truyền email, mật khẩu.
 
 **Vì sao:** các màn hình dài kéo sidebar dài theo; phụ phí duyệt không có số tiền bị bỏ qua khi tính hóa đơn nên mất khoản thu mà không báo.
-**File liên quan:** `lib/billing/billing-cycle.ts`, `lib/invoice-filters.ts`, `components/{admin-shell,admin-mobile-menu}.tsx`, `app/(admin)/{dashboard,closing,billing-config,bank-info,parking-requests,extra-fees-review,room-invoices,rooms}/*`, `app/(tenant)/invoices/page.tsx`, `scripts/create-admin.mjs`.
+**File liên quan:** `app/api/cron/auto-invoice/route.ts`, `docs/ENV.md`, `lib/billing/billing-cycle.ts`, `lib/invoice-filters.ts`, `components/{admin-shell,admin-mobile-menu}.tsx`, `app/(admin)/{dashboard,closing,billing-config,bank-info,parking-requests,extra-fees-review,room-invoices,rooms}/*`, `app/(tenant)/invoices/page.tsx`, `scripts/create-admin.mjs`.
 
 ---
 
