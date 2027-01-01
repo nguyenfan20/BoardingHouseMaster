@@ -45,12 +45,13 @@ export interface InvoiceTotals {
   unpaidCount: number;
 }
 
+/** Hóa đơn 0 đ chưa xong (quyết toán chờ hoàn cọc) không phải nợ → không đếm vào "Còn nợ". */
 export function summarizeInvoices(rows: readonly { status: string; total_amount: number }[]): InvoiceTotals {
   return rows.reduce<InvoiceTotals>(
     (acc, r) =>
       r.status === "paid"
         ? { ...acc, paidAmount: acc.paidAmount + r.total_amount, paidCount: acc.paidCount + 1 }
-        : { ...acc, unpaidAmount: acc.unpaidAmount + r.total_amount, unpaidCount: acc.unpaidCount + 1 },
+        : { ...acc, unpaidAmount: acc.unpaidAmount + r.total_amount, unpaidCount: acc.unpaidCount + (r.total_amount > 0 ? 1 : 0) },
     { paidAmount: 0, paidCount: 0, unpaidAmount: 0, unpaidCount: 0 }
   );
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/auth";
-import { billingMonthFor, isInvoiceOverdue } from "@/lib/billing/billing-cycle";
+import { billingMonthFor, isInvoiceOverdue, missedBillingMonth } from "@/lib/billing/billing-cycle";
 import { cn, formatDateTimeLabel, formatMonthLabel } from "@/lib/utils";
 import { MiniBarChart } from "@/components/tenant-dashboard-charts";
 import { NoRoomsIllustration } from "@/components/illustrations";
@@ -75,7 +75,8 @@ export default async function AdminDashboardPage() {
   const invoiceMonths = new Set((invoiceKeys ?? []).map((inv) => `${inv.room_id}:${inv.month}`));
 
   // ── Còn phải thu ──
-  const unpaidInvoices = unpaidRows ?? [];
+  // Quyết toán 0 đ đang chờ hoàn cọc không phải khoản phải thu.
+  const unpaidInvoices = (unpaidRows ?? []).filter((inv) => inv.total_amount > 0);
   const unpaidTotal = unpaidInvoices.reduce((sum, inv) => sum + inv.total_amount, 0);
   const unpaidRoomCount = new Set(unpaidInvoices.map((inv) => inv.room_id)).size;
 
@@ -91,11 +92,23 @@ export default async function AdminDashboardPage() {
       const start = tenancyStartByRoomId.get(room.id);
       return start !== undefined && room.month >= start && !invoiceMonths.has(`${room.id}:${room.month}`);
     });
+  // Kỳ liền trước chưa lập hóa đơn: màn Chốt tháng chỉ có kỳ hiện tại nên phải nhắc riêng, xếp lên đầu.
+  const missedRooms = (rooms ?? []).flatMap((room) => {
+    const startMonth = tenancyStartByRoomId.get(room.id);
+    if (startMonth === undefined) return [];
+    const month = missedBillingMonth({
+      billingDay: billingDayByRoomId.get(room.id) ?? 1,
+      startMonth,
+      hasInvoice: (m) => invoiceMonths.has(`${room.id}:${m}`),
+    });
+    return month ? [{ ...room, month }] : [];
+  });
+  const createCount = missedRooms.length + dueRooms.length;
   // Hóa đơn còn nợ khi phòng đã sang kỳ chốt mới (docs/BILLING.md § 7d).
   const overdueInvoices = unpaidInvoices
     .filter((inv) => isInvoiceOverdue(inv, billingDayByRoomId.get(inv.room_id) ?? 1))
     .sort((a, b) => a.month.localeCompare(b.month));
-  const todoCount = dueRooms.length + (pendingFeeCount ?? 0) + overdueInvoices.length;
+  const todoCount = createCount + (pendingFeeCount ?? 0) + overdueInvoices.length;
 
   // ── Chart: cửa sổ `CHART_MONTHS` tháng kết thúc ở tháng có hóa đơn mới nhất ──
   const chartInvoices = recentInvoices ?? [];
@@ -180,11 +193,19 @@ export default async function AdminDashboardPage() {
           <div className="grid gap-4 lg:grid-cols-3">
             <TodoGroup
               title="Cần tạo hóa đơn"
-              count={dueRooms.length}
+              count={createCount}
               empty="Mọi phòng đã có hóa đơn kỳ hiện tại."
-              footer={dueRooms.length > TODO_LIMIT && <MoreLink href="/closing">Chốt tháng cả {dueRooms.length} phòng →</MoreLink>}
+              footer={createCount > TODO_LIMIT && <MoreLink href="/closing">Chốt tháng cả {dueRooms.length} phòng →</MoreLink>}
             >
-              {dueRooms.slice(0, TODO_LIMIT).map((room) => (
+              {missedRooms.map((room) => (
+                <TodoRow
+                  key={`missed-${room.id}`}
+                  title={room.name}
+                  meta={`Kỳ ${formatMonthLabel(room.month)} · chưa lập hóa đơn`}
+                  action={<Link href={`/rooms/${room.id}?tab=ky-nay`} className={LINK}>Mở phòng</Link>}
+                />
+              ))}
+              {dueRooms.slice(0, Math.max(TODO_LIMIT - missedRooms.length, 0)).map((room) => (
                 <TodoRow
                   key={room.id}
                   title={room.name}

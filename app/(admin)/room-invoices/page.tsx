@@ -84,11 +84,11 @@ export default async function AdminInvoicesPage({
       <dl className="grid grid-cols-2 gap-3 sm:max-w-xl">
         <div className="rounded-xl border border-neutral-200 bg-white p-4">
           <dt className="text-sm text-neutral-600">Đã thu ({totals.paidCount})</dt>
-          <dd className="mt-1 text-xl font-semibold tabular-nums text-brand-700">{totals.paidAmount.toLocaleString("vi-VN")} đ</dd>
+          <dd className="mt-1 text-xl font-semibold tabular-nums text-brand-700">{Math.round(totals.paidAmount).toLocaleString("vi-VN")} đ</dd>
         </div>
         <div className="rounded-xl border border-neutral-200 bg-white p-4">
           <dt className="text-sm text-neutral-600">Còn nợ ({totals.unpaidCount})</dt>
-          <dd className="mt-1 text-xl font-semibold tabular-nums text-neutral-900">{totals.unpaidAmount.toLocaleString("vi-VN")} đ</dd>
+          <dd className="mt-1 text-xl font-semibold tabular-nums text-neutral-900">{Math.round(totals.unpaidAmount).toLocaleString("vi-VN")} đ</dd>
         </div>
       </dl>
 
@@ -123,12 +123,14 @@ export default async function AdminInvoicesPage({
               header: "Trạng thái",
               cell: (inv) => (
                 <span className="inline-flex flex-col items-end gap-0.5 md:items-start">
-                  {inv.status === "paid" && inv.total_amount === 0 ? (
+                  {inv.kind !== "settlement" && inv.status === "paid" && inv.total_amount === 0 ? (
                     // Hóa đơn 0 đ sau khi trừ khoản quản lý thiếu tenant (docs/BILLING.md § 5b).
                     <StatusBadge status="used">Không cần thu</StatusBadge>
                   ) : (
                     <>
-                      <StatusBadge status={inv.status as "paid" | "unpaid"} />
+                      <StatusBadge status={inv.status as "paid" | "unpaid"}>
+                        {inv.kind === "settlement" ? (inv.status === "paid" ? "Đã quyết toán" : "Chờ quyết toán") : undefined}
+                      </StatusBadge>
                       {inv.paid_at && <span className="text-xs text-neutral-500">ngày {formatVnDate(inv.paid_at)}</span>}
                     </>
                   )}

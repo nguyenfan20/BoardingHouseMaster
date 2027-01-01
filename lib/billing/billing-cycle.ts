@@ -35,6 +35,20 @@ export function billingMonthFor(billingDay: number, today = vietnamToday()): str
 }
 
 /**
+ * Kỳ LIỀN TRƯỚC kỳ đang chốt mà lượt thuê đang ở chưa có hóa đơn tháng (quên lập) — null nếu không sót.
+ * Chốt tháng chỉ hiện kỳ hiện tại nên kỳ bị sót sẽ không được nhắc ở đâu khác (docs/BILLING.md § 7f).
+ */
+export function missedBillingMonth(
+  input: { billingDay: number; startMonth: string; hasInvoice: (month: string) => boolean },
+  today = vietnamToday()
+): string | null {
+  const [y, m] = billingMonthFor(input.billingDay, today).split("-").map(Number);
+  const d = new Date(y, m - 2, 1);
+  const previous = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+  return previous >= input.startMonth && !input.hasInvoice(previous) ? previous : null;
+}
+
+/**
  * Ngày chốt của kỳ hiện tại (để hiển thị "đã tới ngày chốt từ ...").
  * Nếu tháng không có đủ ngày (VD: tháng 2 chỉ có 28/29 ngày), dùng ngày cuối tháng.
  */

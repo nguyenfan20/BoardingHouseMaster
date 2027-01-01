@@ -209,6 +209,11 @@ validateMeterReading(old, new) -> null nếu hợp lệ; lỗi nếu không ph�
 
 Tenant: ô "chỉ số cũ" tự điền bằng `previousNewIndex` và khoá lại; chỉ cho tự nhập khi chưa có kỳ trước.
 
+## 7f. Kỳ bị sót hóa đơn
+
+`missedBillingMonth` trả kỳ LIỀN TRƯỚC kỳ đang chốt nếu lượt thuê đang ở đã bắt đầu từ kỳ đó mà chưa có hóa
+đơn tháng. Tổng quan nhắc ở "Cần tạo hóa đơn"; lập bằng cách chọn lại tháng ở trang phòng, tab Kỳ này.
+
 ## 7d. Hóa đơn quá hạn
 
 Schema không có cột hạn thanh toán. Quy ước: hóa đơn **quá hạn** khi còn `unpaid` mà phòng đã
