@@ -1,7 +1,7 @@
 // Quyết toán khi trả phòng + kỳ đầu/cuối của lượt thuê — docs/BILLING.md § 9.
 // Pure function, có unit test. Không đọc DB, không tạo hóa đơn (việc đó ở Server Action).
 import { billingMonthFor } from "./billing-cycle";
-import { carryOutOf, creditsOfTenancy, type CreditItem } from "./credits";
+import { carryOutOf, rowsOfTenancy, type CreditItem } from "./credits";
 import { roundVnd } from "./round";
 import { formatMonthLabel } from "../utils";
 
@@ -22,8 +22,9 @@ export function settlementMonthFor(billingDay: number, moveOutDate: Date): strin
 }
 
 /**
- * Kỳ lưu hóa đơn quyết toán: `settlementMonthFor`, không sớm hơn kỳ đầu lượt thuê và luôn SAU mọi hóa
- * đơn đã có của phòng — để không đè mất hóa đơn tháng đã lập (UNIQUE (room_id, month)).
+ * Kỳ ghi trên hóa đơn quyết toán: `settlementMonthFor`, không sớm hơn kỳ đầu lượt thuê và luôn SAU mọi
+ * hóa đơn THÁNG đã có của phòng. Kỳ hóa đơn tháng cuối của lượt thuê (`end_month`) là kỳ ngay trước đó,
+ * nên người thuê mới có thể bắt đầu từ chính kỳ này.
  */
 export function settlementSlot(
   billingDay: number,
@@ -46,7 +47,7 @@ export function outstandingCredits(input: {
   roomInvoices: readonly { month: string; tenancy_id: string | null; breakdown: unknown }[];
 }): { items: CreditItem[]; carryIn: number } {
   const invoiced = new Set(input.roomInvoices.map((i) => i.month));
-  const items = creditsOfTenancy(input.credits, input.tenancyId)
+  const items = rowsOfTenancy(input.credits, input.tenancyId)
     .filter((c) => c.month >= input.startMonth && !invoiced.has(c.month))
     .map((c) => ({ name: `${c.name} (T${formatMonthLabel(c.month)})`, amount: Number(c.amount) }));
   const last = input.roomInvoices
@@ -57,7 +58,7 @@ export function outstandingCredits(input: {
 
 /**
  * Kỳ hóa đơn đầu tiên của lượt thuê mới: kỳ sau kỳ đang chốt lúc vào ở, và luôn SAU kỳ cuối của lượt
- * thuê trước (không 2 lượt thuê cùng một kỳ — UNIQUE (room_id, month) của invoices).
+ * thuê trước (không 2 lượt thuê cùng một kỳ hóa đơn tháng).
  */
 export function firstMonthForMoveIn(billingDay: number, moveInDate: Date, previousEndMonth?: string | null): string {
   const byDate = addMonths(billingMonthFor(billingDay, moveInDate), 1);

@@ -60,6 +60,11 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
         label: "Gửi xe",
         icon: svg(<><path d="M5 17h14M6 17l-1.2-5.1A2 2 0 0 1 6.7 9.4h10.6a2 2 0 0 1 1.9 2.5L18 17" /><path d="M7 9.4 8.2 5.8A2 2 0 0 1 10.1 4.5h3.8a2 2 0 0 1 1.9 1.3L17 9.4" /><circle cx="7.5" cy="19" r="1.5" /><circle cx="16.5" cy="19" r="1.5" /></>),
       },
+      {
+        href: "/history",
+        label: "Lịch sử",
+        icon: svg(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><polyline points="3 3 3 8 8 8" /><polyline points="12 7 12 12 15 14" /></>),
+      },
     ],
   },
   {

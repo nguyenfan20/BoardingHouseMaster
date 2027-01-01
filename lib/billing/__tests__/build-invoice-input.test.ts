@@ -21,8 +21,8 @@ const fee = (over: Partial<ApprovedFeeLike>): ApprovedFeeLike => ({
 
 describe("selectEligibleExtraFees", () => {
   const invoices = [
-    { id: "paid-oct", month: "2026-10-01", status: "paid" },
-    { id: "unpaid-sep", month: "2026-09-01", status: "unpaid" },
+    { id: "paid-oct", month: "2026-10-01", status: "paid", kind: "monthly" },
+    { id: "unpaid-sep", month: "2026-09-01", status: "unpaid", kind: "monthly" },
   ];
 
   it("lấy fee cùng kỳ, bỏ fee đã nằm trong hóa đơn đã thanh toán", () => {

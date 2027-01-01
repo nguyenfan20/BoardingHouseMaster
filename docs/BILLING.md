@@ -110,7 +110,7 @@ carryOut     = max(-net, 0)       // phần trừ chưa hết → trừ tiếp v
   `creditsTotal > 0` hoặc `carryIn > 0`).
 - Admin **chọn tháng** được trừ (2027-01-01): từ kỳ đầu lượt thuê trở đi, kể cả tháng chưa tới; không chọn
   được kỳ đã thu tiền hoặc đã quyết toán (`creditsLockedMonths`).
-- Chỉ trừ khoản của đúng lượt thuê (`creditsOfTenancy`): khoản đặt cho tháng sau của người đã trả phòng
+- Chỉ trừ khoản của đúng lượt thuê (`rowsOfTenancy`): khoản đặt cho tháng sau của người đã trả phòng
   không rơi sang người thuê kế tiếp.
 - Quyết toán trả phòng (§ 9): khoản trừ chưa dùng + phần còn dư được cộng vào tiền hoàn cọc, không mất.
 - Tạo lại hóa đơn một kỳ cũ KHÔNG tự cập nhật `carryIn` của các kỳ sau đã tạo — tạo lại cả các kỳ sau
@@ -202,7 +202,8 @@ Dùng ở các nơi sau (không ảnh hưởng công thức tiền, chỉ chọn
 Pure function trong `lib/billing/meter-reading.ts`, dùng chung admin + tenant:
 
 ```
-previousNewIndex(rows, month) -> new_index của kỳ gần nhất trước `month` (rows đã lọc cùng loại đồng hồ), undefined nếu không có
+previousNewIndex(rows, month) -> new_index của kỳ gần nhất trước `month` (rows đã lọc cùng loại đồng hồ; cùng kỳ lấy số lớn hơn), undefined nếu không có
+handoverRows(tenancies, key) -> chỉ số lúc trả phòng của các lượt thuê trước, ghép vào rows ở trên
 validateMeterReading(old, new) -> null nếu hợp lệ; lỗi nếu không phải số, âm, hoặc new < old
 ```
 
@@ -240,7 +241,8 @@ firstMonthForMoveIn(billingDay, moveInDate, previousEndMonth?) =
   max(kỳ sau billingMonthFor(billingDay, moveInDate), kỳ sau previousEndMonth)
 
 settlementSlot(billingDay, moveOutDate, startMonth, invoiceMonths) =
-  max(settlementMonthFor(...), startMonth, kỳ sau mỗi hóa đơn đã có)   // không đè hóa đơn tháng đã lập
+  max(settlementMonthFor(...), startMonth, kỳ sau mỗi hóa đơn THÁNG đã có)
+  // end_month của lượt thuê = kỳ ngay trước đó → người thuê sau bắt đầu được từ chính kỳ này
 
 outstandingCredits({ tenancyId, startMonth, credits, roomInvoices }) -> { items, carryIn }
   items   = khoản trừ (§ 5b) của lượt thuê, ở các kỳ CHƯA có hóa đơn (kể cả tháng sau ngày trả phòng)

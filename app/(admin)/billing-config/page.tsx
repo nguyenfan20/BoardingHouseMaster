@@ -17,7 +17,7 @@ const WATER_CALC_LABEL_VI: Record<string, string> = {
 
 export default async function AdminBillingConfigPage() {
   const supabase = await createClient();
-  const { data: rooms } = await supabase.from("rooms").select("id, name").order("created_at", { ascending: true });
+  const { data: rooms } = await supabase.from("rooms").select("id, name").is("deleted_at", null).order("created_at", { ascending: true });
   const { data: configs } = await supabase.from("billing_config").select("*");
   const configByRoomId = new Map((configs ?? []).map((c) => [c.room_id, c]));
 

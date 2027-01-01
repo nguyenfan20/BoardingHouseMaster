@@ -115,7 +115,7 @@ export function GenerateInvoiceSection({
                   <div className="flex items-center gap-3">
                     <div>
                       <p className="font-semibold text-neutral-900">
-                        Tháng {formatMonthLabel(inv.month)}
+                        {inv.kind === "settlement" ? "Quyết toán trả phòng" : "Tháng"} {formatMonthLabel(inv.month)}
                       </p>
                       <p className="text-xs text-neutral-500">
                         Tổng tiền: {inv.total_amount.toLocaleString("vi-VN")} đ
@@ -125,10 +125,10 @@ export function GenerateInvoiceSection({
 
                   <div className="flex items-center gap-2">
                     <StatusBadge status={isPaid ? "paid" : "unpaid"}>
-                      {isPaid ? (inv.total_amount === 0 ? "Không cần thu" : "Đã thanh toán") : "Chưa thanh toán"}
+                      {inv.kind === "settlement" ? (isPaid ? "Đã quyết toán" : "Chờ quyết toán") : isPaid ? (inv.total_amount === 0 ? "Không cần thu" : "Đã thanh toán") : "Chưa thanh toán"}
                     </StatusBadge>
                     {!isPaid && (
-                      <MarkPaidButton invoiceId={inv.id} roomName={roomName} month={inv.month} totalAmount={inv.total_amount} />
+                      <MarkPaidButton invoiceId={inv.id} roomName={roomName} month={inv.month} totalAmount={inv.total_amount} isSettlement={inv.kind === "settlement"} />
                     )}
                   </div>
                 </li>

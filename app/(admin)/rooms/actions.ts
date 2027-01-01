@@ -118,13 +118,72 @@ export async function setRoomActive(roomId: string, active: boolean): Promise<Ro
     }
   }
 
-  const { error } = await supabase.from("rooms").update({ is_active: active }).eq("id", roomId);
+  const { data, error } = await supabase
+    .from("rooms")
+    .update({ is_active: active })
+    .eq("id", roomId)
+    .is("deleted_at", null)
+    .select("id");
+  if (!error && data.length === 0) return { success: false, error: "Phòng đã xoá — khôi phục phòng trước." };
   if (error) return { success: false, error: "Không thể cập nhật trạng thái phòng. Vui lòng thử lại." };
 
   revalidatePath("/rooms");
   revalidatePath(`/rooms/${roomId}`);
   revalidatePath("/dashboard");
   revalidatePath("/closing");
+  return { success: true };
+}
+
+function revalidateRoomLists(roomId: string) {
+  for (const path of ["/rooms", `/rooms/${roomId}`, "/dashboard", "/closing", "/billing-config", "/history", "/room-invoices"]) revalidatePath(path);
+}
+
+export interface DeleteRoomResult extends RoomActionResult {
+  /** true = phòng có hóa đơn, được giữ ở trang Lịch sử; false = đã xoá hẳn. */
+  kept?: boolean;
+}
+
+/**
+ * Xoá phòng (docs/SCHEMA.md Quyết định #17): phòng ĐÃ có hóa đơn → ẩn (`deleted_at`) và giữ ở trang Lịch sử
+ * cùng hóa đơn, cọc, chỉ số; phòng CHƯA có hóa đơn nào → xoá hẳn. Chặn khi còn lượt thuê/người thuê.
+ */
+export async function deleteRoom(roomId: string): Promise<DeleteRoomResult> {
+  await requireAdmin();
+  const supabase = await createClient();
+  const [tenancies, tenants, invoices] = await Promise.all([
+    supabase.from("tenancies").select("id", { count: "exact", head: true }).eq("room_id", roomId).is("end_month", null),
+    supabase.from("users").select("id", { count: "exact", head: true }).eq("room_id", roomId).eq("role", "tenant"),
+    supabase.from("invoices").select("id", { count: "exact", head: true }).eq("room_id", roomId),
+  ]);
+  // Không đếm được (lỗi hoặc thiếu số) thì không xoá — tránh xoá hẳn nhầm phòng có hóa đơn.
+  if (tenancies.error || tenants.error || invoices.error || tenancies.count === null || tenants.count === null || invoices.count === null) {
+    return { success: false, error: "Không kiểm tra được dữ liệu của phòng. Vui lòng thử lại." };
+  }
+  if (tenancies.count > 0) return { success: false, error: "Phòng đang có lượt thuê — bấm “Trả phòng” trước khi xoá." };
+  if (tenants.count > 0) return { success: false, error: "Phòng còn người thuê — gỡ người thuê ở tab Người thuê trước khi xoá." };
+
+  const kept = invoices.count > 0;
+  if (kept) {
+    const now = new Date().toISOString();
+    const { error } = await supabase.from("rooms").update({ deleted_at: now, is_active: false }).eq("id", roomId);
+    if (error) return { success: false, error: "Không thể xoá phòng. Vui lòng thử lại." };
+    await supabase.from("room_invites").update({ revoked_at: now }).eq("room_id", roomId).is("used_at", null).is("revoked_at", null);
+  } else {
+    const { error } = await supabase.from("rooms").delete().eq("id", roomId);
+    if (error) return { success: false, error: "Không thể xoá phòng. Vui lòng thử lại." };
+  }
+
+  revalidateRoomLists(roomId);
+  return { success: true, kept };
+}
+
+/** Khôi phục phòng đã xoá — về trạng thái Ngưng, admin tự mở lại. */
+export async function restoreRoom(roomId: string): Promise<RoomActionResult> {
+  await requireAdmin();
+  const supabase = await createClient();
+  const { error } = await supabase.from("rooms").update({ deleted_at: null }).eq("id", roomId);
+  if (error) return { success: false, error: "Không thể khôi phục phòng. Vui lòng thử lại." };
+  revalidateRoomLists(roomId);
   return { success: true };
 }
 

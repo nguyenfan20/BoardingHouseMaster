@@ -2,7 +2,7 @@
 // Dùng chung cho generateInvoiceForRoom, cron, quyết toán và màn Chốt tháng.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
-import { carryOutOf, creditsOfTenancy, type CreditItem } from "@/lib/billing/credits";
+import { carryOutOf, rowsOfTenancy, type CreditItem } from "@/lib/billing/credits";
 
 type Client = SupabaseClient<Database>;
 
@@ -35,7 +35,7 @@ export async function loadCreditsContext(
       : Promise.resolve({ data: null }),
   ]);
   return {
-    items: creditsOfTenancy(credits ?? [], tenancyId).map((c) => ({ name: c.name, amount: Number(c.amount) })),
+    items: rowsOfTenancy(credits ?? [], tenancyId).map((c) => ({ name: c.name, amount: Number(c.amount) })),
     carryIn: carryOutOf(previous.data?.breakdown ?? null),
   };
 }

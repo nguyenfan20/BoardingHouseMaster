@@ -12,9 +12,27 @@ export function previousNewIndex<T extends { month: string; new_index: number }>
 ): number | undefined {
   let best: T | undefined;
   for (const r of rows) {
-    if (r.month < month && (!best || r.month > best.month)) best = r;
+    if (r.month >= month) continue;
+    // Cùng kỳ: chỉ số chốt tháng và chỉ số lúc trả phòng (handoverRows) → lấy số lớn hơn (ghi sau).
+    if (!best || r.month > best.month || (r.month === best.month && r.new_index > best.new_index)) best = r;
   }
   return best?.new_index;
+}
+
+export type MoveOutReadings = Partial<Record<"single" | "indoor" | "outdoor" | "water", number>>;
+
+/**
+ * Chỉ số lúc trả phòng của các lượt thuê trước, dưới dạng dòng chỉ số ở kỳ cuối của họ — ghép vào `rows`
+ * của previousNewIndex để người thuê sau bắt đầu từ đúng chỉ số bàn giao.
+ */
+export function handoverRows(
+  tenancies: readonly { end_month: string | null; move_out_readings: unknown }[],
+  key: keyof MoveOutReadings
+): { month: string; new_index: number }[] {
+  return tenancies.flatMap((t) => {
+    const value = (t.move_out_readings as MoveOutReadings | null)?.[key];
+    return t.end_month && typeof value === "number" ? [{ month: t.end_month, new_index: value }] : [];
+  });
 }
 
 /** Trả về thông báo lỗi tiếng Việt, hoặc null nếu cặp chỉ số hợp lệ. */

@@ -73,7 +73,7 @@ export function SettleTenancyDialog(props: {
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(moveOutDate) && moveOutDate >= props.moveInDate;
   const month = useMemo(() => {
     if (!validDate) return null;
-    return settlementSlot(billingDay, localDate(moveOutDate), props.startMonth, props.roomInvoices.map((i) => i.month));
+    return settlementSlot(billingDay, localDate(moveOutDate), props.startMonth, props.roomInvoices.filter((i) => i.kind === "monthly").map((i) => i.month));
   }, [validDate, billingDay, moveOutDate, props.startMonth, props.roomInvoices]);
 
   // Chỉ số cũ = chỉ số mới kỳ trước; chỉ số đã nhập sẵn cho kỳ quyết toán → điền làm chỉ số mới.
@@ -185,7 +185,7 @@ export function SettleTenancyDialog(props: {
               setMoveOutDate(e.target.value);
               setNewText({});
             }}
-            hint={month ? `Lưu ở kỳ ${formatMonthLabel(month)}. Không tự cộng tiền phòng, điện, nước.` : "Ngày trả phòng phải sau ngày vào ở."}
+            hint={month ? `Không tự cộng tiền phòng, điện, nước. Người thuê sau có thể bắt đầu từ kỳ ${formatMonthLabel(month)}.` : "Ngày trả phòng phải sau ngày vào ở."}
           />
 
           <fieldset className="space-y-2">

@@ -1,8 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { billingMonthFor, vietnamToday } from "@/lib/billing/billing-cycle";
-import { previousNewIndex } from "@/lib/billing/meter-reading";
+import { handoverRows, previousNewIndex } from "@/lib/billing/meter-reading";
 import { selectEligibleExtraFees, toExtraFeeItems } from "@/lib/billing/build-invoice-input";
-import { carryOutOf, creditsLockedMonths, creditsOfTenancy } from "@/lib/billing/credits";
+import { carryOutOf, creditsLockedMonths, rowsOfTenancy } from "@/lib/billing/credits";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NoRoomsIllustration } from "@/components/illustrations";
 import { PageHeader } from "@/components/ui/page-header";
@@ -32,7 +32,7 @@ export default async function ClosingPage() {
     { data: waterReadings },
     { data: invoices },
     { data: approvedFees },
-    { data: activeTenancies },
+    { data: tenancies },
     { data: credits },
   ] = await Promise.all([
     supabase
@@ -47,13 +47,13 @@ export default async function ClosingPage() {
     supabase.from("invoices").select("id, room_id, month, status, kind, total_amount, tenancy_id, breakdown"),
     supabase
       .from("extra_fees")
-      .select("id, room_id, fee_name, amount, note, status, month, invoice_id")
+      .select("id, room_id, fee_name, amount, note, status, month, invoice_id, tenancy_id")
       .eq("status", "approved"),
-    // Chỉ chốt phòng đang có lượt thuê (docs/SCHEMA.md Quyết định #14).
-    supabase.from("tenancies").select("id, room_id, start_month").is("end_month", null),
+    // Chỉ chốt phòng đang có lượt thuê (docs/SCHEMA.md Quyết định #14); lượt cũ để lấy chỉ số lúc trả phòng.
+    supabase.from("tenancies").select("id, room_id, start_month, end_month, move_out_readings"),
     supabase.from("invoice_credits").select("id, room_id, month, name, amount, tenancy_id").gte("month", since).order("created_at"),
   ]);
-  const tenancyByRoom = new Map((activeTenancies ?? []).map((t) => [t.room_id, t]));
+  const tenancyByRoom = new Map((tenancies ?? []).filter((t) => !t.end_month).map((t) => [t.room_id, t]));
 
   const configByRoom = new Map((configs ?? []).map((c) => [c.room_id, c]));
 
@@ -66,6 +66,7 @@ export default async function ClosingPage() {
     if (month < tenancy.start_month) return [];
     const prevMonth = shiftMonth(month, 1);
     const roomMeters = (meterReadings ?? []).filter((r) => r.room_id === room.id);
+    const pastTenancies = (tenancies ?? []).filter((t) => t.room_id === room.id);
     const roomWater = (waterReadings ?? []).filter((r) => r.room_id === room.id);
 
     const meters: MeterKey[] = [
@@ -79,7 +80,7 @@ export default async function ClosingPage() {
     for (const key of meters) {
       const current = rowsOf(key).find((r) => r.month === month);
       if (current) saved[key] = { oldIndex: current.old_index, newIndex: current.new_index };
-      const prev = previousNewIndex(rowsOf(key), month);
+      const prev = previousNewIndex([...rowsOf(key), ...handoverRows(pastTenancies, key)], month);
       if (prev !== undefined) previousNew[key] = prev;
     }
 
@@ -92,18 +93,18 @@ export default async function ClosingPage() {
         : null;
 
     const roomInvoices = (invoices ?? []).filter((inv) => inv.room_id === room.id);
-    const invoice = roomInvoices.find((inv) => inv.month === month);
+    const invoice = roomInvoices.find((inv) => inv.kind === "monthly" && inv.month === month);
     // Phần trừ chuyển từ hóa đơn kỳ trước gần nhất CÙNG lượt thuê.
     const previousInvoice = roomInvoices
       .filter((inv) => inv.tenancy_id === tenancy.id && inv.month < month)
       .sort((a, b) => b.month.localeCompare(a.month))[0];
     const fees = selectEligibleExtraFees(
-      (approvedFees ?? []).filter((f) => f.room_id === room.id && f.month <= month),
+      rowsOfTenancy(approvedFees ?? [], tenancy.id).filter((f) => f.room_id === room.id && f.month <= month),
       roomInvoices,
       month
     );
 
-    const tenancyCredits = creditsOfTenancy((credits ?? []).filter((c) => c.room_id === room.id), tenancy.id)
+    const tenancyCredits = rowsOfTenancy((credits ?? []).filter((c) => c.room_id === room.id), tenancy.id)
       .filter((c) => c.month >= tenancy.start_month)
       .map((c) => ({ id: c.id, month: c.month, name: c.name, amount: Number(c.amount) }));
 

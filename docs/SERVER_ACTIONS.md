@@ -33,6 +33,9 @@ xem RLS.md § Lưu ý triển khai).
   lượt thuê nào và không đè hóa đơn quyết toán; `removeTenantFromRoom` ghi `until_month`, không cho gỡ
   người cuối (dùng Trả phòng); `setRoomActive(false)` không cho khi còn lượt thuê.
 
+- `deleteRoom(roomId)` / `restoreRoom(roomId)` (`app/(admin)/rooms/actions.ts`) — xoá phòng trống: có hóa đơn thì
+  ghi `deleted_at` (trang `/history`), chưa có thì xoá hẳn; từ chối khi còn lượt thuê/người thuê. Khôi phục → Ngưng.
+
 ## Admin — Room invites (`app/(admin)/rooms/[roomId]/actions.ts`)
 - `createRoomInvite(roomId)` — sinh `token` ngẫu nhiên (crypto, đủ entropy để không đoán
   được), insert `room_invites` với `expires_at = now() + 7 ngày`, trả về URL đầy đủ
